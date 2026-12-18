@@ -12,24 +12,154 @@ For running a session without the command line:
 python3 AI/training_studio.py
 ```
 
-It opens a local page (only on this Mac, on `127.0.0.1`) with six presets — **Shot policy**, **Candidate +
-swerve**, **All decisions**, **Exact network**, **Evolve · win** and **Evolve · break** — and the knobs
-that matter:
+It opens a local page (only on this Mac, on `127.0.0.1`) with presets for the Exact stack, Shooter PPO,
+fast Shooter potting drills, spin-rich Shooter drills, throat training, geometry-aim Shooter initialisation,
+version measurement, evolution, and version matching, plus the knobs that matter:
 
 - the teacher: Hard (σ 0.03°), Exact (σ 0), Medium or Easy;
 - how much data: frames, reds and seed, plus the **aim sweep** that puts swerve lines into the labels;
-- the model: epochs, hidden width, batch, learning rate;
+- the model: epochs, separate Decider/Model/Shooter widths, batch and learning rate (the Full Exact
+  preset starts at 512/1024/512);
 - the session name and folder, the Snooker engine and the **Python for training**.
 
 **Check environment** reports the Python, torch, coremltools and whether MPS is available. **Run** executes
 the chosen task — a full run is export → train → Core ML conversion → test frame — and streams the log;
 **Stop** cancels it and **Open session folder** reveals the dataset, model, compiled `.mlmodelc` and weights.
-Sessions are written under `AI/Sessions/<name>/`.
+Sessions are written under `AI/Sessions/<name>/`. A live run also writes
+`AI/Sessions/<name>/training-studio.log`, and reloading the Studio page reconnects to the active job and
+restores its configuration, stage, elapsed time and complete in-memory log. Starting the Studio while one
+is already open reuses the existing instance instead of leaving several pages pointing at different ports.
+
+### Runtime retention
+
+The Studio keeps regenerable runtime data bounded automatically. The defaults are:
+
+- keep the champion and the latest **2 evolution generations**;
+- keep the latest **2 PPO rollout/model pairs** plus the final evaluation pair;
+- cap `training-studio.log` at **8 MB**;
+- remove stale `Evolution-*` scratch trees when a new evolution run starts;
+- share one frozen Decider and Model across accuracy-evolution individuals, since only their Shooter
+  changes;
+- remove Finder `.DS_Store` files from session folders.
+
+Session-level deployable models, datasets and saved versions are never deleted by this policy. The limits
+are configurable under **Storage retention**. Evolution prunes after every breeding step, and PPO prunes
+after every completed update, so disk usage stays bounded even during long runs. The standalone maintenance
+command is:
+
+```sh
+python3 AI/prune_runtime.py --session AI/Sessions/<name> \
+  --keep-ppo 2 --keep-generations 2 --max-log-mib 8
+```
+
+### Full Exact · PPO
+
+**Full Exact · PPO** is an on-policy reinforcement-learning session for the complete three-network player.
+It starts from the complete version selected under **Start from** and trains both conditional actors:
+
+1. neural Model + Shooter rollouts with **Exact in the opposite seat**;
+2. a value-function fit and GAE calculation;
+3. clipped PPO updates for Model and Shooter using the same shared advantage signal;
+4. Core ML compilation of both updated networks.
+
+Model's PPO factors are a categorical choice over the geometry's candidate shots and a two-dimensional
+cue-ball target in logit space. Shooter's PPO action is five continuous controls: aim turn, power logit,
+side-spin `atanh`, vertical-spin `atanh`, and lift logit. Sampling in those coordinates keeps both deployed
+Core ML interfaces unchanged. The Decider still chooses the rules action and stays fixed. Exact is an
+opponent in the environment, not a source of supervised action labels.
+
+`AI/Sessions/<session>/PPO/` keeps a synchronized Shooter rollout and `-model.bin` Model rollout per
+iteration, plus a final evaluation pair. Shooter rows store its input, five old means and sampled controls.
+Model rows retain every candidate, old score, selected candidate, and target means/actions. A separate
+training-only critic is kept in `PPO-Critic.pt`. PPO epochs stop early when either actor's approximate KL
+exceeds **Target KL** (default `0.02`); an actor that exceeds it is rolled back. The low default learning
+rate avoids destroying the supervised stack in one update. **Critic learning rate** is configured
+separately from the actor learning rate and defaults to `1e-3`.
+
+### Shooter PPO
+
+**Shooter PPO** starts from a complete compatible version and freezes both Decider and Model. Exact
+occupies the opposite seat. Each iteration samples Model’s deterministic-in-expectation geometry/target
+context, samples Shooter’s five continuous controls, plays through the physics engine, fits the shared
+critic, and applies a clipped PPO update to Shooter alone. Its rollout files use the same dense positional
+reward and storage-retention policy as the two-network PPO session.
+
+### Shooter PPO · drills
+
+**Shooter PPO · drills** is the faster Shooter-only session. It first builds a fixed training drill set and
+an independently seeded validation set with the Exact teacher. Most iterations then collect one-shot
+transitions directly from those drills, without playing the intervening Decider decisions, opponent shots
+or whole-frame turn-taking. Each transition still uses the real physics engine and the same Shooter input,
+sampled five controls, dense pot/position/foul reward and terminal flag as full-frame PPO.
+
+Every drill is a legal match-like position rather than a miniature table. With **Reds** set to 15, the
+generator samples every possible table size from the cue ball and Black alone through a full 22-ball
+layout. Reds-on-table positions keep all six colours and a random number of reds; endgame positions retain
+the current colour and every colour after it. The Exact teacher chooses the target and pocket, and only
+positions where that target is directly hittable and potted become drills.
+
+In a throat drill, the required target alone is placed in the throat or on the jaw. The rest of the cloth
+is still populated with the other balls from the selected match-size layout, kept clear of both the target
+and the direct cue-ball path to it.
+
+Decider and Model are copied from the selected base and remain frozen. A configurable share of each drill
+rollout uses the frozen Model’s proposed geometry and cue-ball target; the remaining drills use the Exact
+teacher’s proposed shot and target. This keeps the Shooter in the target distribution it will meet in play.
+By default every fifth iteration is instead a short full-frame rollout against Exact, retaining some
+turn-taking and next-shot experience without paying that cost for every update.
+
+The session settings are **Training drills**, **Validation drills**, **Passes over drill set / rollout**,
+**Model-proposed share (%)**, and **Full-frame rollout every N iterations**. The final report evaluates on
+the independent drill set and in a held-out set of full frames. Decider and Model never receive a drill
+gradient; only the Shooter changes.
+
+### Shooter PPO · spin drills
+
+**Shooter PPO · spin drills** uses the same frozen-Decider/frozen-Model PPO procedure, but replaces the
+ordinary teacher shot in each drill with controlled spin-rich variants around a verified potting line.
+Every retained drill must use side spin, follow, draw or combined spin with a component of at least 0.5
+of a ball radius; the target ball must be hit first, potted and not fouled, and the cue ball must remain
+on the table.
+
+The requested cue-ball destination is the Exact-played variant's actual final cue-ball position. Variant
+strengths span gentle positional shots through hard shots and deliberately excessive power, and side-spin
+variants compensate for the known cue-ball squirt so the retained line still pots the target.
+
+### Version measurement
+
+**Measure version** evaluates the Shooter from the version selected under **Start from** on a newly
+generated, independently seeded set of Exact-labelled drilling positions. It reports target-pot rate,
+foul rate, cue-ball in-off rate, correct first-contact rate, target-error median/75th/90th percentiles,
+and positional success at radii of 26.25, 50, 100, 150 and 250 mm.
+
+Two positional results are reported at every radius: the cue ball landed within the radius and remained
+on the table, and the stricter clean positional pot where the target ball was also potted. The detailed
+accuracy report and machine-readable summary are written into the measurement session.
+
+### Shooter · geometry aim
+
+**Shooter · geometry aim** is an initialisation action rather than a training run. It copies a complete
+version, leaves Decider and Model unchanged, and resets only the Shooter’s two final aim-residual output
+channels. At the initial point the resulting Shooter therefore follows the selected geometry angle exactly.
+Its learned power, side spin, vertical spin and lift are preserved.
+
+The network’s existing ±0.25-radian aim-correction range is not reduced; the correction starts at zero and
+can be learned again by a later Shooter PPO or accuracy session. The Studio converts and compiles the reset
+Shooter and saves the complete result as a version automatically. Select that saved version under
+**Start from** for the subsequent training session.
+
+Training and validation positional files use independent seeds. The test frame is a diagnostic and does
+not discard a version merely because an undertrained policy fails to finish.
 
 **Deploy to game** copies a session's compiled models into `AI/Models/` — `Model.mlmodelc` becomes
-`Candidate2.mlmodelc` (the stroke) and `Decider.mlmodelc` becomes `Decider2.mlmodelc` (the decisions). That
+`Candidate2.mlmodelc` (geometry + cue-ball target), `Shooter.mlmodelc` becomes `Shooter2.mlmodelc`
+(stroke controls), and `Decider.mlmodelc` becomes `Decider2.mlmodelc` (the decisions). That
 is the folder the app reads, first, so the next *Exact + Deep Learned: On* game uses the new model with no
 rebuild; everything stays inside the SnookerMac project.
+
+The Xcode target has a **Copy learned models** build phase: a normal Build/Run from Xcode copies the
+compiled `.mlmodelc` files from `AI/Models` into the app bundle. A Deploy changes the project files; the
+next Xcode build packages them. If the app is already running, quit and relaunch it after a Deploy.
 
 ### Versions
 
@@ -38,6 +168,11 @@ for example `v003-exact-04` — with a `version.json` holding the session, the *
 (`scratch` or an earlier version), the date and the run's settings, and the compiled `.mlmodelc` plus the
 `.pt` weights. A session that already has models can be saved by hand with **Save this session as a
 version**.
+
+Every version now also records `architecture: "relational-position-v3.1"`. The Studio hides versions with a
+different or missing architecture from Start from, evolution, matching and deployment. The incompatible
+MLP-era files are preserved under `AI/Models/Versions-legacy-mlp-20261026/` and
+`AI/Models/Legacy-mlp-20261026/`; they are not loaded by the current player.
 
 **Start from** in the Session panel chooses what a run begins with: *Scratch — a new network*, or a
 version. The trainers load that version's `.pt` (the architecture's width is read from the checkpoint), so
@@ -51,19 +186,37 @@ version with both models replaces both; one with only a candidate (or only decis
 part. Shot-policy versions are not deployable to the game: the Exact network needs the candidate-conditioned
 stroke and the all-decisions model.
 
-### The two models, and the three files
+### Throat-focused candidate training
+
+**Throat network** is a focused candidate-policy run. Its frames put one target ball in a pocket throat or
+on a jaw and the cue ball out on the cloth, cycling through all six pockets and three mouth positions. The
+**rule-based Exact** player is the teacher: it generates the candidate rows and labels the shot it would
+play. The run trains `Model.mlpackage`/`Model.mlmodelc` only, then compiles and tests it. Choose a version
+under **Start from** to fine-tune an existing Shooter model, or leave Scratch for a fresh one.
+
+Use enough frames: the preset starts at 240 because each focused position produces only a handful of
+candidate rows. A throat version is candidate-only, so deploying it changes the stroke while the current
+decider stays in place. The Versions list shows every saved version without the old six-row height cap.
+
+### The three networks
+
+The current architecture identifier is `relational-position-v3.1`. Versions without that identifier are
+legacy and are hidden from **Start from**, PPO and version matching.
 
 | file | what it is |
 |---|---|
-| `Model.mlpackage` / `Model.mlmodelc` / `Model.mlpackage.pt` | the **stroke**: a candidate-conditioned network — position plus one proposed shot in, a score and the aim turn, power, side spin, vertical spin and lift out. Played with `--candidate-policy`, deployed as `Candidate2.mlmodelc`. |
-| `Decider.*` | the **all-decisions** network — `PolicySituation` in, 88 numbers out: 12 action logits, its own six stroke numbers, 64 placement logits and 6 colour logits. Played with `--decider`, deployed as `Decider2.mlmodelc`. |
+| `Model.*` | A relational set-attention model over 22 ball nodes, six pocket nodes, eight decision-history nodes, a global frame token and the candidate query. It scores the proposed geometry and predicts a cue-ball target through an internal 8×8 position-value heatmap with a continuous offset. Input: 351 values. |
+| `Shooter.*` | A residual stroke model. It reads the position, history, candidate and target (353 values), then predicts bounded corrections around the candidate's valid aim, power, spin and lift. Training-only heads predict cue-ball trajectory, pot probability and foul probability. Deployment remains the six control outputs. |
+| `Decider.*` | A temporal planner with a fixed-window recurrent memory over the last eight decisions, followed by the 12 action, 6 stroke, 64 placement and 6 colour heads. Input: 400 values; output: 88 values. |
 | `.mlpackage` | the converted Core ML program (source). |
 | `.mlmodelc` | the compiled model the app actually loads. |
 | `.mlpackage.pt` | the torch weights — what "Start from" and "Convert the saved weights" use. |
 
-In the Exact player the decider chooses every action; when the action is "shoot" the stroke comes from the
-candidate model, and only if that model is missing from the decider's own six-number shoot head. A
-candidate/stroke run therefore writes only `Model.*`, and an all-decisions run writes only `Decider.*`.
+In the Exact player the Decider chooses every action. When the action is "shoot", the relational Model
+ranks the geometry's candidates and supplies the winning geometry plus a cue-ball target. The residual
+Shooter then reads the full position, history, chosen geometry and target and predicts the final stroke
+controls. If either Model or Shooter is missing, the Decider's own six-number shoot head remains the
+fallback. A Shooter-model run writes `Model.*` and `Shooter.*`; an all-decisions run writes only `Decider.*`.
 
 **Delete the chosen version** removes its folder. The version that is currently deployed is refused — deploy
 another one first — so the game can never be left pointing at a version that is gone.
@@ -71,7 +224,8 @@ another one first — so the game can never be left pointing at a version that i
 ### Self-play rounds
 
 Two rounds train the all-decisions model on a network playing itself, with σ = 0.03° of aim error on every
-shot:
+shot by default. The Evolution panel’s **Self-play aim σ (°)** changes that for the evolution modes (and
+the self-play tasks), from 0 for a perfectly repeatable cue to a larger value for a noisier policy:
 
 - **win-weighted** — every decision is weighted by whether its player won the frame (1.0 for the winner's
   side, 0.15 for the loser's);
@@ -80,7 +234,8 @@ shot:
   frame that never got going). The frame's winner is not consulted.
 
 Both write **two** datasets — the decisions, and the candidate rows of the same shots — and fine-tune
-**both** networks: the decision model on the decision rows and the **stroke model** on the candidate rows,
+**all three** networks: Decider on the decision rows, Model on candidate target rows, and Shooter on the
+paired target/stroke rows,
 weighted by the same outcome (who won, or the highest break). Each keeps the old decision model aside,
 compiles both, and finishes with a match between old and new — frames won are the acceptance for the
 win-weighted round, and the break distribution is the thing to watch for the break-weighted one.
@@ -95,12 +250,12 @@ starting and failing at the first command.
 
 ### Population evolution (genetic algorithm)
 
-The two **Evolve** tasks are a genetic algorithm over the neural player. They do not use a gradient step:
+The three **Evolve** tasks are a genetic algorithm over the neural player. They do not use a gradient step:
 a population of complete genomes is measured by playing frames, the best are kept, and the rest are bred
 by neuron-wise crossover and Gaussian weight mutation. A genome is the **all-decisions network**
 (`Decider.*`) plus, when the base version has one, the **candidate-conditioned stroke** (`Model.*`). Both
 are mutated and crossed together, so break building can improve the shot as well as the choice of shot.
-If the base has only a decider, the decider's own six-number shot head is what plays and only that network
+If the base has only a Decider, the Decider's own six-number shot head is what plays and only that network
 is evolved.
 
 * **Evolve: win-selected** — each individual plays a schedule of matches against the current champion and
@@ -108,6 +263,11 @@ is evolved.
   won, then fewer unfinished frames, then points difference.
 * **Evolve: break-selected** — each individual plays self-play frames on the same seeds. Fitness is its
   highest break, then its second-highest break, then whether the frames finished, then total points.
+* **Evolve: accuracy** — a fixed drill set is played once per individual (repeated if configured). The
+  Shooter is the only part evolved; Decider and Model stay fixed to the chosen base. Fitness is the
+  designated-ball pot rate, then first-contact rate, then foul rate. A separately generated, independently
+  seeded validation file is used. A new champion must improve both the training and validation pot rates,
+  without regressing first contact, fouls or cue-ball in-offs.
 
 The parameters in the Evolution panel are:
 
@@ -118,6 +278,13 @@ The parameters in the Evolution panel are:
 | Frames each | frames per match, or per individual in break mode. More frames means less noise and a longer run. |
 | Opponents (win) | matches each individual plays in a generation: the champion first, then distinct peers. |
 | Mutation σ | the Gaussian step as a fraction of each tensor's own spread. 0.06 is a practical starting point; larger explores more and destroys more. |
+| Self-play aim σ (°) | the normal aim error added to every self-play shot during evaluation. 0.03° is the historical default; 0° measures the exact cue. |
+| Accuracy drills | number of fixed shots in the accuracy drill set. |
+| Validation drills | independently generated held-out shots; never used to select the population directly. |
+| Drill repeats | repetitions of the training set per individual; averaging reduces measurement noise. |
+| Validation repeats | repetitions of the independent validation set. |
+| Accuracy aim σ (°) | physical aiming error during accuracy evaluation. `0` measures the clean cue. |
+| Patience | stop when this many generations pass without a champion that improves both sets. |
 | Elite kept | the best individuals copied unchanged into the next generation. |
 | Crossover rate | the chance an offspring is made from two parents instead of one. |
 | Seed from saved versions | use every compatible version (decider plus stroke) in Versions as extra starting genes. |
@@ -128,14 +295,19 @@ is hours, not minutes. The hint under the fields shows the frame count before yo
 with 2 individuals, 1 generation and 1 frame is the quick wiring check, but its fitness is almost entirely
 noise.
 
+Accuracy mode uses independent training and validation files. With 12 individuals, 6 generations, 160
+training drills with 2 repeats and 80 validation drills with 1 repeat it measures 36,000 one-shot drills.
+The drills are fixed and use the physical cue strike without the visible cue-animation wait, so they are
+much quicker than full frames. The default patience is 20 generations.
+
 Every generation writes its ranking to `AI/Sessions/<session>/Evolution/history.json`, keeps each
 individual's weights and compiled model under `Evolution/generations/`, and copies the best-ever model into
 the session as `Decider.mlmodelc` + `Decider.mlpackage.pt`. That means **Stop** does not lose the best
 model found so far: save the session as a version and use it under **Start from** to continue. At the end
 of a completed run the studio saves the champion as a new version automatically; the version records the
-champion's generation, fitness and the evolution settings, and contains the stroke model it was measured
-with, so deploying it replaces both halves of the player. A decider-only evolution contains only the
-decider; deploy it knowing that the game will still use whichever candidate stroke is already installed.
+champion's generation, fitness and the evolution settings, and contains the Model and Shooter it was
+measured with. Win/break selection evolves all three networks together; accuracy selection mutates only
+the neural Shooter against fixed geometry-and-target proposals.
 
 A frame that reaches the engine's 900-decision cap is still measured. It contributes its points and counts
 as **unfinished**; break-selected fitness ranks unfinished frames below finished ones with the same breaks.

@@ -1,0 +1,83 @@
+{
+  "session": "exact-01-ga-accuracy",
+  "parent": "v008-exact-01-ga-accuracy",
+  "created": "2026-10-25 03:21",
+  "task": "evolve_accuracy",
+  "teacher": "exact",
+  "frames": 35,
+  "epochs": 200,
+  "hidden": 256,
+  "seed": 2,
+  "models": [
+    "Decider.mlmodelc",
+    "Decider.mlpackage.pt",
+    "Model.mlmodelc",
+    "Model.mlpackage.pt",
+    "Shooter.mlmodelc",
+    "Shooter.mlpackage.pt"
+  ],
+  "evolution": {
+    "attempts": 560,
+    "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/exact-01/Evolution/generations/gen-031/individual-014/Decider.mlpackage.pt",
+    "fitness": [
+      0.63125,
+      -598.8118993367917,
+      1.28125,
+      0.9375,
+      -0.05,
+      -0.0,
+      355
+    ],
+    "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/exact-01/Evolution/generations/gen-031/individual-014",
+    "id": "gen-031/individual-014",
+    "index": 14,
+    "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/exact-01/Evolution/generations/gen-031/individual-014/Model.mlpackage.pt",
+    "origin": "mutation of gen-030/individual-012",
+    "parent": "gen-030/individual-012",
+    "pots": 355,
+    "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/exact-01/Evolution/generations/gen-031/individual-014/Shooter.mlpackage.pt",
+    "train": {
+      "attempts": 480,
+      "cueBallPotted": 0,
+      "drills": 480,
+      "firstContacts": 462,
+      "firstRate": 0.9625,
+      "foulRate": 0.03125,
+      "fouls": 15,
+      "meanTargetDistance": 564.1804264479777,
+      "points": 324,
+      "potRate": 0.63125,
+      "pots": 303
+    },
+    "validation": {
+      "attempts": 80,
+      "cueBallPotted": 0,
+      "drills": 80,
+      "firstContacts": 75,
+      "firstRate": 0.9375,
+      "foulRate": 0.05,
+      "fouls": 4,
+      "meanTargetDistance": 598.8118993367917,
+      "points": 57,
+      "potRate": 0.65,
+      "pots": 52
+    }
+  },
+  "evolutionSettings": {
+    "population": 16,
+    "generations": 64,
+    "evalFrames": 7,
+    "opponents": 2,
+    "mutation": 0.06,
+    "selfPlayError": 0.03,
+    "accuracyDrills": 160,
+    "accuracyValidationDrills": 80,
+    "accuracyRepeats": 3,
+    "accuracyValidationRepeats": 1,
+    "accuracyError": 0,
+    "accuracyPatience": 20,
+    "elite": 2,
+    "crossover": 0.35,
+    "seedVersions": false
+  }
+}

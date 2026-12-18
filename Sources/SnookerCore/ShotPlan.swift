@@ -157,6 +157,44 @@ public enum ShotGeometry {
             && point.y >= margin - slack && point.y <= Table.width - margin + slack
     }
 
+    /// Whether a cue ball's centre can be at `point`: on the cloth, or in the narrow slack at a pocket
+    /// mouth where a ball on the jaw is struck. The pocket's own physics decides what happens next; this
+    /// only keeps a jaw pot from being thrown away by the rectangle the cloth is measured with.
+    public static func isAPlayableCueBallCentre(_ point: Vec2) -> Bool {
+        (isOnTheCloth(point) || PocketID.allCases.contains { $0.cut.isAtTheMouth(point) })
+            && isClearOfTheJaws(point)
+    }
+
+    /// Whether a cue-ball centre is clear of the rounded jaws by enough to stand there. A ball resting
+    /// against a jaw is allowed the last half millimetre of contact; a path cutting through the round is
+    /// not.
+    public static func isClearOfTheJaws(_ point: Vec2, clearance: Double = Table.jawRadius + Table.ballRadius - 0.5)
+        -> Bool {
+        for pocket in PocketID.allCases {
+            for jaw in [pocket.cut.jaws.0, pocket.cut.jaws.1] {
+                if point.distance(to: jaw.centre) < clearance { return false }
+            }
+        }
+        return true
+    }
+
+    /// Whether the cue ball can travel straight from `from` to `to` without running through a jaw before
+    /// reaching the ghost. The pocket mouth is a gap, not permission to pass through its furniture.
+    public static func pathIsClearOfTheJaws(from: Vec2, to: Vec2) -> Bool {
+        let along = to - from
+        let lengthSquared = along.lengthSquared
+        guard lengthSquared > 1e-9 else { return isClearOfTheJaws(from) }
+        let clearance = Table.jawRadius + Table.ballRadius - 0.5
+        for pocket in PocketID.allCases {
+            for jaw in [pocket.cut.jaws.0, pocket.cut.jaws.1] {
+                let t = min(1, max(0, (jaw.centre - from).dot(along) / lengthSquared))
+                let nearest = from + along * t
+                if nearest.distance(to: jaw.centre) < clearance { return false }
+            }
+        }
+        return true
+    }
+
     /// Whether a ball's centre travelling straight from `from` to `to` keeps clear of every ball in
     /// `balls`. Two balls meet when their centres come within a diameter of each other, so a ball whose
     /// centre stands closer than that to the line is in the way of it.
@@ -215,16 +253,21 @@ public enum ShotGeometry {
     /// The touch is worth a normal impulse of `(1+e)·V·cos(cut)/2`. What slides there is the cue ball's own
     /// surface running across the object ball — `2.5·side·V` from the side spin, less `V·sin(cut)` from the
     /// cut itself, which is the cue ball's surface already moving across the face of a cut — and friction
-    /// takes `min(slip/7, μ·jn)` of it. The object ball leaves `atan(jt/jn)` off the line of centres. Both
-    /// figures are proportional to the speed, so the throw depends on the **cut and the side alone** and not
-    /// on how hard the shot is played. Positive is a quarter turn counter-clockwise off the line of centres.
-    public static func throwAngle(cut: Double, side: Double) -> Double {
+    /// takes `min(slip/7, μ·jn)` of it. The object ball leaves `atan(jt/jn)` off the line of centres.
+    /// The slip figures are proportional to the speed, but μ is not: TP A-14 makes friction strongest at
+    /// low relative surface speed, so `cueSpeedAtContact` (in mm/s) is needed to find the coefficient.
+    /// Positive is a quarter turn counter-clockwise off the line of centres.
+    public static func throwAngle(cut: Double, side: Double,
+                                  cueSpeedAtContact: Double) -> Double {
         let k = max(-PhysicsWorld.cueTipOffsetLimit, min(PhysicsWorld.cueTipOffsetLimit, side))
         let normalSpeed = cos(cut)
         guard normalSpeed > 1e-6 else { return 0 }
         let normalImpulse = (1 + PhysicsWorld.ballRestitution) * normalSpeed / 2
         let slip = 2.5 * k - sin(cut)
-        let friction = min(abs(slip) / 7, PhysicsWorld.ballFriction * normalImpulse)
+        let slipSpeedInMetresPerSecond = abs(slip) * abs(cueSpeedAtContact) / 1000
+        let frictionCoefficient = PhysicsWorld.ballFriction(
+            relativeTangentialSpeed: slipSpeedInMetresPerSecond)
+        let friction = min(abs(slip) / 7, frictionCoefficient * normalImpulse)
         let angle = atan2(friction, normalImpulse)
         return slip < 0 ? -angle : angle
     }
@@ -248,7 +291,8 @@ public enum ShotGeometry {
     /// the cue ball has to come. The cut is taken again from the moved ghost, since it is what the throw is
     /// read from, and the second pass settles the couple of degrees the first one moves it.
     public static func throwAwareAim(cueBall: Vec2, objectBall: Vec2,
-                                     objectDirection: Vec2, side: Double) -> (ghost: Vec2, angle: Double) {
+                                     objectDirection: Vec2, side: Double,
+                                     cueSpeedAtContact: Double) -> (ghost: Vec2, angle: Double) {
         let desired = objectDirection.normalized
         guard desired.length > 0, cueBall.distance(to: objectBall) > Table.ballDiameter else {
             let ghost = objectBall - desired * Table.ballDiameter
@@ -258,7 +302,9 @@ public enum ShotGeometry {
         var aim = angle(of: ghost - cueBall)
         for _ in 0..<2 {
             let cut = angleBetween(ghost - cueBall, desired)
-            let turned = rotate(desired, by: -throwAngle(cut: cut, side: side))
+            let turned = rotate(
+                desired,
+                by: -throwAngle(cut: cut, side: side, cueSpeedAtContact: cueSpeedAtContact))
             ghost = objectBall - turned * Table.ballDiameter
             aim = angle(of: ghost - cueBall) - squirtAngle(side: side)
         }
@@ -267,9 +313,11 @@ public enum ShotGeometry {
 
     /// The cue angle `throwAwareAim` gives, for a caller that only wants the angle.
     public static func throwAwareAngle(cueBall: Vec2, objectBall: Vec2,
-                                       objectDirection: Vec2, side: Double) -> Double {
+                                       objectDirection: Vec2, side: Double,
+                                       cueSpeedAtContact: Double) -> Double {
         throwAwareAim(cueBall: cueBall, objectBall: objectBall,
-                      objectDirection: objectDirection, side: side).angle
+                      objectDirection: objectDirection, side: side,
+                      cueSpeedAtContact: cueSpeedAtContact).angle
     }
 
     /// `v` turned by `angle` counter-clockwise.
@@ -514,6 +562,10 @@ public enum ShotGenerator {
         /// How much further than the mouth a ball's centre has to travel before it is over the hole and
         /// falls: the passage runs on past the mouth, and a ball that stops in the jaws is not potted.
         public var pocketDepthAllowance: Double = 55
+        /// How many entry lines across the hole a ball already at the throat is offered. One line from
+        /// the centre is not enough there: the cue has to approach the **ball** from an angle the cloth
+        /// and jaws allow, while still sending it into the pocket.
+        public var throatAimSteps: Int = 7
         /// The speed the object ball is asked to still be doing when it reaches the pocket, on top of
         /// being able to get there at all. A ball that arrives with nothing left dribbles across the
         /// mouth and stops in the jaws: `--ai-probe` measures this pot coming on at a cue ball speed of
@@ -561,6 +613,37 @@ public enum ShotGenerator {
 
     /// The pots that are geometrically on: for every ball on and every pocket, the line of centres from
     /// the ghost ball into the pocket.
+    ///
+    /// A ball already sitting on a jaw or in the throat is aimed at the **hole**, not at a point a fixed
+    /// distance beyond the mouth. Its line to the hole is the only line that sends it home; the old shallow
+    /// aim point made the direction look almost sideways from a jaw, and the pocket was thrown away before
+    /// the physics could judge it.
+    public static func pocketAimPoint(for ball: Vec2, into pocket: PocketID,
+                                      settings: Settings = Settings()) -> Vec2 {
+        let cut = pocket.cut
+        return cut.isAtTheThroat(ball) ? cut.holeCentre
+            : cut.mouth + cut.axis * settings.pocketAimDepth
+    }
+
+    /// The lines into a pocket a ball on the jaw may be sent along. A ball out on the cloth has one
+    /// line; a ball in the throat has a fan across the hole, because the cue has to find an angle that
+    /// reaches the ball without asking it to pass through a jaw. The physics still decides whether any
+    /// of them is a pot.
+    public static func pocketAimPoints(for ball: Vec2, into pocket: PocketID,
+                                       settings: Settings = Settings()) -> [Vec2] {
+        let cut = pocket.cut
+        guard cut.isAtTheThroat(ball) else {
+            return [pocketAimPoint(for: ball, into: pocket, settings: settings)]
+        }
+        let steps = max(1, settings.throatAimSteps)
+        if steps == 1 { return [cut.holeCentre] }
+        let across = cut.axis.perpendicular
+        return (0..<steps).map { step in
+            let fraction = (2 * Double(step) / Double(steps - 1) - 1) * 0.8
+            return cut.holeCentre + across * (fraction * cut.holeRadius)
+        }
+    }
+
     public static func pots(layout: BallLayout, targets: Set<Int>,
                             settings: Settings = Settings()) -> [ShotCandidate] {
         let diagonal = (Table.length * Table.length + Table.width * Table.width).squareRoot()
@@ -572,58 +655,70 @@ public enum ShotGenerator {
             let blockers = layout.leavingOut([BallID.cue, target])
             for pocket in PocketID.allCases {
                 let cut = pocket.cut
-                let aimPoint = cut.mouth + cut.axis * settings.pocketAimDepth
-                let towardsThePocket = aimPoint - ball
-                guard towardsThePocket.length > 1 else { continue }
-                let objectDirection = towardsThePocket.normalized
-                // The ball has to go into the pocket the way the pocket runs, or it meets a jaw.
-                guard ShotGeometry.angleBetween(objectDirection, cut.axis) <= settings.maximumApproachAngle
-                else { continue }
-                guard ShotGeometry.isClearPath(from: ball, to: aimPoint, past: blockers) else { continue }
+                for aimPoint in pocketAimPoints(for: ball, into: pocket, settings: settings) {
+                    let towardsThePocket = aimPoint - ball
+                    guard towardsThePocket.length > 1 else { continue }
+                    let objectDirection = towardsThePocket.normalized
+                    // The ball has to go into the pocket the way the pocket runs, or it meets a jaw. A
+                    // throat ball gets the mouth's own slack: the fan across the hole is what makes the
+                    // approach angle meaningful there.
+                    let approachLimit = cut.isAtTheThroat(ball)
+                        ? max(settings.maximumApproachAngle, 80 * .pi / 180)
+                        : settings.maximumApproachAngle
+                    guard ShotGeometry.angleBetween(objectDirection, cut.axis) <= approachLimit
+                    else { continue }
+                    guard ShotGeometry.isClearPath(from: ball, to: aimPoint, past: blockers)
+                    else { continue }
 
-                // Where the cue ball's centre has to arrive to send the object ball down that line.
-                let ghost = ball - objectDirection * Table.ballDiameter
-                guard ShotGeometry.isOnTheCloth(ghost) else { continue }
-                let towardsTheGhost = ghost - layout.cue
-                guard towardsTheGhost.length > 1 else { continue }
-                let cueDirection = towardsTheGhost.normalized
-                let cosCut = cueDirection.dot(objectDirection)
-                guard cosCut > maximumCut else { continue }
-                guard ShotGeometry.isClearPath(from: layout.cue, to: ghost, past: blockers) else { continue }
-                guard ShotGeometry.staysOnTheCloth(from: layout.cue, to: ghost) else { continue }
+                    // Where the cue ball's centre has to arrive to send the object ball down that line.
+                    let ghost = ball - objectDirection * Table.ballDiameter
+                    guard ShotGeometry.isAPlayableCueBallCentre(ghost) else { continue }
+                    let towardsTheGhost = ghost - layout.cue
+                    guard towardsTheGhost.length > 1 else { continue }
+                    let cueDirection = towardsTheGhost.normalized
+                    let cosCut = cueDirection.dot(objectDirection)
+                    guard cosCut > maximumCut else { continue }
+                    guard ShotGeometry.isClearPath(from: layout.cue, to: ghost, past: blockers)
+                    else { continue }
+                    guard ShotGeometry.pathIsClearOfTheJaws(from: layout.cue, to: ghost)
+                    else { continue }
+                    guard ShotGeometry.isOnTheCloth(layout.cue) else { continue }
 
-                // The object ball has to be able to carry the pocket's distance and still be moving when
-                // it gets there; the cue ball has to deliver that much along the line of centres at the
-                // moment it arrives, which is more than delivering it at the tip, because it loses speed
-                // on the way over.
-                let toTheHole = ball.distance(to: cut.mouth) + settings.pocketDepthAllowance
-                let objectSpeed = ShotGeometry.speedToTravel(toTheHole) + settings.arrivalSpeed
-                let throughTheBall = objectSpeed / max(ShotGeometry.contactTransfer * cosCut, 0.05)
-                let cueSpeed = ShotGeometry.speedToTravel(
-                    towardsTheGhost.length + ShotGeometry.travel(fromSpeed: throughTheBall))
-                let power = cueSpeed / FrameDriver.maxPower
-                guard power >= settings.minimumPower, power <= 1.0 else { continue }
+                    // The object ball has to be able to carry the pocket's distance and still be moving
+                    // when it gets there; the cue ball has to deliver that much along the line of centres
+                    // at the moment it arrives, because it loses speed on the way over.
+                    let toTheHole = ball.distance(to: cut.mouth) + settings.pocketDepthAllowance
+                    let objectSpeed = ShotGeometry.speedToTravel(toTheHole) + settings.arrivalSpeed
+                    let throughTheBall = objectSpeed
+                        / max(ShotGeometry.contactTransfer * cosCut, 0.05)
+                    let cueSpeed = ShotGeometry.speedToTravel(
+                        towardsTheGhost.length + ShotGeometry.travel(fromSpeed: throughTheBall))
+                    let power = cueSpeed / FrameDriver.maxPower
+                    guard power >= settings.minimumPower, power <= 1.0 else { continue }
 
-                let cutAngle = ShotGeometry.angleBetween(cueDirection, objectDirection)
-                // What the two balls' own friction will do to the object ball: a full ball goes straight,
-                // and a cut is thrown back towards the cue ball's line, so the ghost ball is moved round
-                // the object ball by the throw before the cue is aimed at it. A shot with side on it is
-                // built again for that side when the search tries it — see `ComputerPlayer.tune`.
-                let aim = ShotGeometry.throwAwareAim(cueBall: layout.cue, objectBall: ball,
-                                                     objectDirection: objectDirection, side: 0)
-                // The cue ball's path is what has to be clear, and it is the line to **this** ghost: the
-                // ghost has moved by the throw, and a clearance checked against the old one is a different
-                // shot. See `ShotGeometry.throwAwareAim`.
-                guard ShotGeometry.isOnTheCloth(aim.ghost),
-                      ShotGeometry.isClearPath(from: layout.cue, to: aim.ghost, past: blockers),
-                      ShotGeometry.staysOnTheCloth(from: layout.cue, to: aim.ghost) else { continue }
-                let ease = potEase(cut: cutAngle / settings.maximumCutAngle,
-                                   cueDistance: towardsTheGhost.length / diagonal,
-                                   objectDistance: toTheHole / diagonal)
-                found.append(ShotCandidate(
-                    shot: Shot(angle: aim.angle, power: power),
-                    intent: .pot(ball: target, pocket: pocket, cut: cutAngle),
-                    ease: ease))
+                    let cutAngle = ShotGeometry.angleBetween(cueDirection, objectDirection)
+                    // What the two balls' own friction will do to the object ball: a full ball goes
+                    // straight, and a cut is thrown back towards the cue ball's line, so the ghost ball
+                    // is moved round the object ball by the throw before the cue is aimed at it. A shot
+                    // with side on it is built again for that side when the search tries it.
+                    let aim = ShotGeometry.throwAwareAim(cueBall: layout.cue, objectBall: ball,
+                                                         objectDirection: objectDirection, side: 0,
+                                                         cueSpeedAtContact: throughTheBall)
+                    // The cue ball's path is what has to be clear, and it is the line to **this** ghost:
+                    // the ghost has moved by the throw, and a clearance checked against the old one is a
+                    // different shot. See `ShotGeometry.throwAwareAim`.
+                    guard ShotGeometry.isAPlayableCueBallCentre(aim.ghost),
+                          ShotGeometry.isClearPath(from: layout.cue, to: aim.ghost, past: blockers),
+                          ShotGeometry.pathIsClearOfTheJaws(from: layout.cue, to: aim.ghost),
+                          ShotGeometry.isOnTheCloth(layout.cue) else { continue }
+                    let ease = potEase(cut: cutAngle / settings.maximumCutAngle,
+                                       cueDistance: towardsTheGhost.length / diagonal,
+                                       objectDistance: toTheHole / diagonal)
+                    found.append(ShotCandidate(
+                        shot: Shot(angle: aim.angle, power: power),
+                        intent: .pot(ball: target, pocket: pocket, cut: cutAngle),
+                        ease: ease))
+                }
             }
         }
 

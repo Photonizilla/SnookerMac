@@ -145,15 +145,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc private func newFrame() {
-        guard let controller = scene?.controller else { return }
+        guard let scene else { return }
+        let controller = scene.controller
         // With the frame already **over** there is nothing to guard: a new frame is what the player is
         // asking for, so N (or the menu item) just starts one. During a frame it asks first.
         if controller.isFrameOver {
-            controller.startTheNewFrame()
+            scene.startNewFrame()
         } else {
             controller.askToStartANewFrame()
         }
-        scene?.refresh(force: true)
+        scene.refresh(force: true)
     }
     @objc private func askToReRack() { scene?.controller.askToReRack(); scene?.refresh(force: true) }
     @objc private func newGame() { scene?.controller.askToStartANewGame(); scene?.refresh(force: true) }
@@ -248,6 +249,58 @@ if let index = CommandLine.arguments.firstIndex(of: "--ai-export-candidates") {
                                            options: ComputerOpponent.Options(CommandLine.arguments)))
 }
 
+if let index = CommandLine.arguments.firstIndex(of: "--ai-export-position") {
+    guard CommandLine.arguments.count > index + 1,
+          !CommandLine.arguments[index + 1].hasPrefix("--") else {
+        print("--ai-export-position needs a path to write to")
+        exit(2)
+    }
+    exit(ComputerOpponent.exportPosition(path: CommandLine.arguments[index + 1],
+                                         options: ComputerOpponent.Options(CommandLine.arguments)))
+}
+
+// On-policy Decider trajectories with Exact in the opposite seat. The Python trainer performs PPO while
+// the Model and Shooter continue to turn the sampled "shoot" action into a concrete stroke.
+if let index = CommandLine.arguments.firstIndex(of: "--ai-export-ppo") {
+    guard CommandLine.arguments.count > index + 1,
+          !CommandLine.arguments[index + 1].hasPrefix("--") else {
+        print("--ai-export-ppo needs a path to write to")
+        exit(2)
+    }
+    exit(ComputerOpponent.exportPPO(path: CommandLine.arguments[index + 1],
+                                    options: ComputerOpponent.Options(CommandLine.arguments)))
+}
+
+if let index = CommandLine.arguments.firstIndex(of: "--ai-export-ppo-drills") {
+    guard CommandLine.arguments.count > index + 1,
+          !CommandLine.arguments[index + 1].hasPrefix("--") else {
+        print("--ai-export-ppo-drills needs a path to write to")
+        exit(2)
+    }
+    exit(ComputerOpponent.exportPPODrills(path: CommandLine.arguments[index + 1],
+                                          options: ComputerOpponent.Options(CommandLine.arguments)))
+}
+
+if let index = CommandLine.arguments.firstIndex(of: "--ai-build-accuracy-drills") {
+    guard CommandLine.arguments.count > index + 1,
+          !CommandLine.arguments[index + 1].hasPrefix("--") else {
+        print("--ai-build-accuracy-drills needs a path to write to")
+        exit(2)
+    }
+    exit(ComputerOpponent.buildAccuracyDrills(path: CommandLine.arguments[index + 1],
+                                              options: ComputerOpponent.Options(CommandLine.arguments)))
+}
+
+if let index = CommandLine.arguments.firstIndex(of: "--ai-accuracy") {
+    guard CommandLine.arguments.count > index + 1,
+          !CommandLine.arguments[index + 1].hasPrefix("--") else {
+        print("--ai-accuracy needs a drill file")
+        exit(2)
+    }
+    exit(ComputerOpponent.measureAccuracy(path: CommandLine.arguments[index + 1],
+                                          options: ComputerOpponent.Options(CommandLine.arguments)))
+}
+
 // The policy playing itself, with the Hard player labelling the positions it visits: the states are the
 // network's own, the targets are the strong player's. `--ai-selfplay <path> --policy <model>`.
 if let index = CommandLine.arguments.firstIndex(of: "--ai-selfplay") {
@@ -293,6 +346,19 @@ if let index = CommandLine.arguments.firstIndex(of: "--ai-match") {
     exit(ComputerOpponent.playMatch(first: CommandLine.arguments[index + 1],
                                     second: CommandLine.arguments[index + 2],
                                     options: ComputerOpponent.Options(CommandLine.arguments)))
+}
+
+// Two complete saved versions against each other, each keeping its own Decider, Model and Shooter.
+if let index = CommandLine.arguments.firstIndex(of: "--ai-match-versions") {
+    guard CommandLine.arguments.count > index + 2,
+          !CommandLine.arguments[index + 1].hasPrefix("--"),
+          !CommandLine.arguments[index + 2].hasPrefix("--") else {
+        print("--ai-match-versions needs two version folders")
+        exit(2)
+    }
+    exit(ComputerOpponent.playVersionsMatch(first: CommandLine.arguments[index + 1],
+                                            second: CommandLine.arguments[index + 2],
+                                            options: ComputerOpponent.Options(CommandLine.arguments)))
 }
 
 if let index = CommandLine.arguments.firstIndex(of: "--ai-export") {

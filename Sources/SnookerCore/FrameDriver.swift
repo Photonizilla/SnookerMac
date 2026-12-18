@@ -302,6 +302,15 @@ public final class FrameDriver {
         putTheCueAway()
     }
 
+    /// The computer's cue handling while its stroke runs: take the stick up when a ball is coming for it,
+    /// unless the stick is still committed to its follow-through. A cue that is mid-action cannot be
+    /// lifted out of a ball's way; that contact is the second strike the physics and the rules must see.
+    public func lookAfterTheCue() {
+        guard cueHandling == .laid, world.cue != nil, !cueIsStillFollowingThrough,
+              aBallIsHeadingForTheCue else { return }
+        takeTheCueOffTheTable()
+    }
+
     /// And the other way: the stick laid down behind the ball again, ready for the next stroke.
     public func putTheCueBackOnTheTable() {
         guard cueHandling == .putAway else { return }
@@ -517,7 +526,8 @@ public final class FrameDriver {
     private func cueFits(elevation: Double, side: Double, vertical: Double, draw: Double) -> Bool {
         guard let cue = cueBall, cue.onTable else { return true }
         return world.cueFits(cueBallID: BallID.cue, yaw: aimAngle, elevation: elevation,
-                             side: side, vertical: vertical, draw: draw)
+                             side: side, vertical: vertical, draw: draw,
+                             clearance: PhysicsWorld.fittingClearance)
     }
 
     /// How far the cue can be drawn back from its rest place, in millimetres: as much as the player's
@@ -1087,7 +1097,6 @@ public final class FrameDriver {
     /// a second at the top.
     public static let chargedPullBackSeconds = 0.5
     public static let chargedPauseSeconds = 0.5
-
     /// How far back the cue is taken, as a multiple of the follow-through the shot is worth: **twice** it.
     ///
     /// A full charge draws the cue 400 mm back to follow 200 mm through, and the gentlest charge draws it
@@ -1234,6 +1243,15 @@ public final class FrameDriver {
     /// is going at rather than a running average of one — see `moveCue` — and the mouse does not drive the
     /// stick while it runs (`TableScene.applyCueTravel`), because the shot is not the player's to spoil.
     public private(set) var theCueActionIsTheGames = false
+
+    /// True while the game's charged cue is still carrying the tip through the ball it struck. A cue
+    /// committed to its follow-through cannot be lifted out of a returning ball's way: the contact is
+    /// the stroke's own, and pulling the stick up mid-action would hide a second strike the physics is
+    /// there to call. Once the follow-through has stopped the cue can be taken up normally.
+    public var cueIsStillFollowingThrough: Bool {
+        guard theCueActionIsTheGames, let stroke = theChargedStroke else { return false }
+        return stroke.phase == .followingThrough
+    }
 
     /// Where the game's own cue action is up to, for the probes and the tests: which part of the script is
     /// running. "none" when no charged stroke is in play.
@@ -1747,13 +1765,11 @@ public final class FrameDriver {
             world.cue = nil
         }
         while mode == .simulating && elapsed < maxSeconds {
-            if lookingAfterTheCue, world.cue != nil {
+            if lookingAfterTheCue {
                 // A ball on its way to the stick is what a player takes it up for, and what the table does
                 // with the computer's cue is exactly this: the stick stays on the table while the balls run
                 // and comes up when one is coming for it, so that a play-out is judged as the table plays.
-                if aBallIsHeadingForTheCue {
-                    takeTheCueOffTheTable()
-                }
+                lookAfterTheCue()
             }
             update(dt: 1.0 / 120.0)
             elapsed += 1.0 / 120.0
@@ -1973,7 +1989,8 @@ public final class FrameDriver {
     /// racked. With the scores level nobody is behind to concede it, so the frame is **re-racked** and
     /// nothing is won. With the frame already over there is nothing left to settle, and the next frame
     /// simply begins.
-    public func startTheNewFrame(startingPlayer: Int = 0) {
+    /// Starts the next frame. Unless a caller names the breaker, the next frame alternates it.
+    public func startTheNewFrame(startingPlayer: Int? = nil) {
         isAskingAboutANewFrame = false
         guard !game.state.frameOver else {
             newFrame(startingPlayer: startingPlayer)
@@ -2057,10 +2074,12 @@ public final class FrameDriver {
         status = "New game. \(playerNames[startingPlayer % 2]) to break."
     }
 
-    public func newFrame(startingPlayer: Int = 0) {
+    /// Racks the next frame of the match. The default breaker alternates with the frame number:
+    /// player 0 breaks frame 1, player 1 frame 2, and so on.
+    public func newFrame(startingPlayer: Int? = nil) {
         frameNumber += 1
         haveCountedTheFrame = false
-        rackAFrame(startingPlayer: startingPlayer)
+        rackAFrame(startingPlayer: startingPlayer ?? (frameNumber - 1) % 2)
     }
 
     /// Racks a fresh frame and stands the player at the table for it. The match's own counters are the
@@ -2184,7 +2203,7 @@ public final class FrameDriver {
        isAskingAboutAReRack = false
         mode = .placingCueBall
         canRepositionCueBall = true
-        status = "Stalemate: frame re-racked, scores nullified."
+        status = "Stalemate: frame re-racked, scores nullified. \(playerNames[currentPlayer]) to break."
         commentary = game.state.commentary
     }
 

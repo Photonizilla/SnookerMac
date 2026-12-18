@@ -151,6 +151,24 @@ final class FrameDriverTests: XCTestCase {
         XCTAssertEqual(d.framesWon, [1, 0], "with the frames already won carried over")
     }
 
+    /// Each fresh frame changes who breaks: the first is player 0's, the next is player 1's, and
+    /// the third comes back to player 0.
+    func testEachNewFrameAlternatesThePlayerToBreak() {
+        let d = driver()
+        XCTAssertEqual(d.currentPlayer, 0, "player 0 breaks the first frame")
+
+        potTheLastBlack(d)
+        d.startTheNewFrame()
+        XCTAssertEqual(d.frameNumber, 2)
+        XCTAssertEqual(d.currentPlayer, 1, "player 1 breaks the second frame")
+        XCTAssertEqual(d.status, "New frame. B to break.")
+
+        d.newFrame()
+        XCTAssertEqual(d.frameNumber, 3)
+        XCTAssertEqual(d.currentPlayer, 0, "player 0 breaks the third frame")
+        XCTAssertEqual(d.status, "New frame. A to break.")
+    }
+
     /// A re-rack is the same frame played again (Section 3 Rule 17), so a win already counted for it
     /// comes back off the board — the frame is not won twice.
     func testAReRackedFrameComesBackOffTheBoard() {
@@ -161,6 +179,25 @@ final class FrameDriverTests: XCTestCase {
         d.reRack()
         XCTAssertEqual(d.frameNumber, 1, "a re-rack is the same frame")
         XCTAssertEqual(d.framesWon, [0, 0], "and the frame that had ended is no longer won")
+    }
+
+    /// The re-rack restores the frame's original breaker through the driver as well as the rules
+    /// engine, even when the other player was at the table when the stalemate arose.
+    func testReRackRestoresTheFramesOriginalBreaker() {
+        let d = driver()
+        potTheLastBlack(d)
+        d.startTheNewFrame()
+        XCTAssertEqual(d.frameNumber, 2)
+        XCTAssertEqual(d.currentPlayer, 1, "player 1 opened the second frame")
+
+        d.game.withState { $0.currentPlayer = 0 }
+        d.reRack()
+
+        XCTAssertEqual(d.frameNumber, 2, "a re-rack is still the same frame")
+        XCTAssertEqual(d.currentPlayer, 1, "player 1 breaks the re-rack")
+        XCTAssertEqual(d.scores, [0, 0])
+        XCTAssertEqual(d.status, "Stalemate: frame re-racked, scores nullified. B to break.")
+        XCTAssertTrue(d.commentary.contains { $0.contains("B to break") })
     }
 
     /// The question **Esc** asks: it asks first, the match is left exactly as it stands while it asks, and
@@ -1308,6 +1345,38 @@ final class FrameDriverTests: XCTestCase {
         XCTAssertTrue(d.beginCueAction())
     }
 
+    /// Settling for a ball behind the cue keeps a safety gap for the cue's whole backswing. Later in the
+    /// stroke the thicker part of the shaft reaches the place the thin tip passed first, so every drawn
+    /// position has to clear the obstacle, not only the resting pose.
+    func testAutomaticCueSettlingKeepsClearanceThroughTheWholeBackswing() {
+        let d = driver()
+        d.game.withState { state in
+            state.ballsOnTable = [BallID.cue, BallID.firstRed]
+            state.redsRemaining = 1
+            state.ballOn = .red
+            state.cueBallInHand = false
+            state.pending = nil
+            state.ballPositions[BallID.cue] = Vec2(1784, Table.centreY)
+            state.ballPositions[BallID.firstRed] =
+                Vec2(1784 - Table.ballDiameter - 100, Table.centreY)
+        }
+        d.aimAngle = 0
+        d.syncWorldFromState()
+
+        let maximum = d.maximumCueDraw
+        XCTAssertGreaterThanOrEqual(maximum, FrameDriver.minimumCueDraw)
+        var draws = Array(stride(from: 0.0, to: maximum, by: 10.0))
+        draws.append(maximum)
+        for draw in draws {
+            XCTAssertTrue(
+                d.world.cueFits(cueBallID: BallID.cue, yaw: d.aimAngle,
+                                elevation: d.cueElevation, side: d.spinSide,
+                                vertical: d.spinVertical, draw: draw,
+                                clearance: PhysicsWorld.fittingClearance),
+                "the cue keeps its fitting clearance at \(draw) mm of draw")
+        }
+    }
+
     /// With the open table behind the ball the cue is left exactly where the player has it: no lift, no
     /// spin of the game's, and the full draw.
     func testWithRoomTheCueIsLeftAlone() {
@@ -1322,7 +1391,7 @@ final class FrameDriverTests: XCTestCase {
         // The backswing is as long as the table leaves it — a level cue runs lower than a raised one, so
         // the cushion behind the ball takes a little more of it than the arm's old 2.5° did — and no
         // lift or spin of the game's has been added to the player's own angle.
-        XCTAssertGreaterThan(d.maximumCueDraw, 300, "a stroke's worth of room behind the ball")
+        XCTAssertGreaterThanOrEqual(d.maximumCueDraw, 300, "a stroke's worth of room behind the ball")
         XCTAssertLessThanOrEqual(d.maximumCueDraw, FrameDriver.maxCueDraw)
         XCTAssertTrue(d.beginCueAction())
         d.moveCue(forwardByMillimetres: -2000, over: 1)

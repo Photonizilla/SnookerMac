@@ -254,30 +254,30 @@ public enum Table {
 
     /// How far past the line the jaws' feet stand on the hole is cut, on each side.
     ///
-    /// With no clearance the rim would be cut exactly to the foot of each jaw; this much leaves the
-    /// rim just outside it, so the jaw's foot stands clear over the hole and the cloth's edge is
-    /// tucked behind the jaw's own lean rather than showing as a sliver of cloth along the rim.
-    public static let pocketHoleClearance: Double = 1.0
+    /// With no clearance the rim would be cut exactly to the foot of each jaw. This is how much
+    /// farther a middle pocket's rim travels out at the bottom of the throat so that its circle
+    /// passes through both points where the throat meets the inner edge of the wood.
+    public static let pocketHoleClearance: Double = 7.798989744580695
     /// How much wider than a middle pocket's a **corner's** hole is cut, in diameter.
     ///
     /// A corner takes the ball off two cushions at once, so its hole is opened out by this much more
-    /// than a middle pocket's. It is paid for out of the wood around it: the crescent between a
-    /// corner's hole and the table's own outer edge comes down from 32.2 mm at its thinnest to
-    /// 22.2 mm, which still leaves the rail a solid width of wood to wrap the pocket with. A middle
-    /// pocket has no such room — its hole is already within 13 mm of the outer edge — so it is left
-    /// as it is.
-    public static let cornerPocketHoleExtra: Double = 20.0
+    /// than a middle pocket's. Together with the centre inset below, this gives every corner a
+    /// 75 mm radius.
+    public static let cornerPocketHoleExtra: Double = 25.31095740335408
+    /// How far a corner hole's centre moves inwards from the normally pushed-out centre, along the
+    /// pocket's diagonal. This is 5 mm farther outward than the previous centre while preserving the
+    /// radius.
+    public static let cornerPocketHoleCentreInset: Double = -0.6615579179432685
     /// The hole a **middle** pocket is cut with, in the slate and in the cloth above it. The mouth is
     /// measured between the jaws and is 78 mm; the hole opens out beyond that by the jaws' own
     /// setback on each side — see `pocketHoleSetback` — so the foot of each jaw stands over the hole
     /// rather than over cloth, and a ball in the throat has somewhere to go. And then out by
-    /// `pocketHoleClearance` again, so its rim runs just past the foot of each jaw rather than being
-    /// cut exactly to it: 78 + 2 × 15.5455 + 2 × 1.0 = 111.0911 mm.
+    /// `pocketHoleClearance` again, so its rim meets both bottom throat/wood corners:
+    /// 78 + 2 × 15.5455 + 2 × 7.7990 = 124.6890 mm.
     public static let middlePocketHoleDiameter: Double =
         middlePocketMouth + 2 * (pocketHoleSetback + pocketHoleClearance)
     /// The hole a **corner** is cut with: a middle pocket's own, and `cornerPocketHoleExtra` wider
-    /// again — 111.0911 + 20 = 131.0911 mm — so its rim stands 11 mm outside the foot of each jaw
-    /// rather than a millimetre, and the hole comes 10 mm nearer the mouth.
+    /// again — 124.6890 + 25.3110 = 150.0000 mm — so the corner radius is exactly 75 mm.
     public static let cornerPocketHoleDiameter: Double =
         middlePocketHoleDiameter + cornerPocketHoleExtra
     /// The hole this pocket is cut with: the corners' own, or a middle pocket's.
@@ -516,11 +516,9 @@ public struct PocketCut: Sendable {
     /// The middle of the hole: the mouth carried `passageLength` down the passage, and then out along
     /// the outward of **every cushion the pocket is cut in** by the jaws' own setback plus
     /// `Table.pocketHolePull` — along both of the cushion faces that meet at a corner, and square to
-    /// its own cushion at a middle pocket. The setback clears the jaws' feet; the pull is what puts
-    /// the hole that much further from the mouth, so a ball has further to travel into the throat
-    /// before it falls. The effect is that the hole grows outwards without its near edge moving in
-    /// towards the table: the rim keeps to the line it was cut to where a ball running along a
-    /// cushion meets it.
+    /// its own cushion at a middle pocket. A corner is then moved
+    /// `Table.cornerPocketHoleCentreInset` back inwards along the diagonal, placing the largest circle
+    /// that both passes through the two throat/wood seam points and remains inside the cloth.
     public let holeCentre: Vec2
     /// The two jaws: the round at the end of the cushion either side of the pocket.
     public let jaws: (Jaw, Jaw)
@@ -585,6 +583,26 @@ public struct PocketCut: Sendable {
     /// is supported until its centre is over the hole itself, and that is where it falls.
     public func contains(_ point: Vec2) -> Bool {
         point.distance(to: holeCentre) <= holeRadius
+    }
+
+    /// Whether a ball's centre is close enough to this pocket to be sitting on a jaw or at the throat.
+    ///
+    /// A ball there is not out on the open cloth, and the line that sends it home is the line to the
+    /// **hole**, not a line to a point a fixed distance past the mouth. One ball's width of reach past
+    /// the hole covers the jaw rounds and the mouth without reaching back into the playing area.
+    public func isAtTheThroat(_ point: Vec2) -> Bool {
+        point.distance(to: holeCentre) <= holeRadius + Table.ballDiameter
+    }
+
+    /// Whether a cue ball's centre may stand just at the mouth: a little outside the rectangle of the
+    /// cloth, but not down the passage. This is the few millimetres of slack a ball striking an object
+    /// ball on the jaw needs; the physics still decides whether the cue ball actually stays up.
+    public func isAtTheMouth(_ point: Vec2) -> Bool {
+        let offset = point - mouth
+        let along = offset.dot(axis)
+        let across = abs(offset.dot(axis.perpendicular))
+        return along >= -Table.ballRadius && along <= Table.ballRadius
+            && across <= width / 2 + Table.ballDiameter * 1.5
     }
 
     /// A run of points right round a circle, sampled every `step` degrees.
@@ -727,8 +745,15 @@ public struct PocketCut: Sendable {
         // pocket is cut in: a corner is cut into two cushions, so its hole moves out along both.
         let cushionA = PocketCut.outward(at: tipA), cushionB = PocketCut.outward(at: tipB)
         let cushions = cushionA == cushionB ? [cushionA] : [cushionA, cushionB]
-        let holeMiddle = cushions.reduce(mouth + axis * passageLength) {
+        let pushedHoleMiddle = cushions.reduce(mouth + axis * passageLength) {
             $0 + $1 * (Table.pocketHoleSetback + Table.pocketHolePull)
+        }
+        let holeMiddle: Vec2
+        if pocket.isCorner {
+            let inward = (mouth - pushedHoleMiddle).normalized
+            holeMiddle = pushedHoleMiddle + inward * Table.cornerPocketHoleCentreInset
+        } else {
+            holeMiddle = pushedHoleMiddle
         }
         self.holeCentre = holeMiddle
         self.jaws = (PocketCut.makeJaw(tip: tipA,

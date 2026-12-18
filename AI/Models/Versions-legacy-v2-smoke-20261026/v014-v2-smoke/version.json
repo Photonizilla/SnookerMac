@@ -1,0 +1,23 @@
+{
+  "session": "v2-smoke",
+  "parent": "scratch",
+  "created": "2026-10-26 17:58",
+  "task": "full_exact",
+  "architecture": "relational-memory-v2",
+  "teacher": "exact",
+  "frames": 1,
+  "epochs": 1,
+  "hidden": 32,
+  "seed": 52,
+  "models": [
+    "Decider.mlmodelc",
+    "Decider.mlpackage",
+    "Decider.mlpackage.pt",
+    "Model.mlmodelc",
+    "Model.mlpackage",
+    "Model.mlpackage.pt",
+    "Shooter.mlmodelc",
+    "Shooter.mlpackage",
+    "Shooter.mlpackage.pt"
+  ]
+}

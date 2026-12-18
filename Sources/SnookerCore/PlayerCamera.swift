@@ -111,6 +111,19 @@ public struct PlayerCamera: Equatable, Sendable {
     /// they are and the eye comes back up when the player straightens — so it is a height of its own and
     /// not one of the presets.
     public static let crouchEyeHeight: Double = 150
+    /// How quickly the eye follows the crouch key. This is a time constant rather than a fixed duration:
+    /// the eye starts moving on the first frame and approaches the target smoothly, whether it is going
+    /// down or standing back up.
+    public static let crouchTransitionSeconds: Double = 0.18
+
+    /// One frame of crouch movement. `progress` is 0 at the standing eye and 1 at the crouch height.
+    public static func easedCrouch(progress: Double, toward crouching: Bool,
+                                   over dt: TimeInterval) -> Double {
+        let start = min(1, max(0, progress))
+        let target = crouching ? 1.0 : 0.0
+        let blend = 1 - exp(-max(0, dt) / crouchTransitionSeconds)
+        return start + (target - start) * blend
+    }
 
     /// A point on the line of sight, `distance` millimetres from the eye.
     public func gazePoint(distance: Double) -> GazePoint {

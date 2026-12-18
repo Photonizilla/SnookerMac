@@ -1,0 +1,88 @@
+{
+  "session": "evolve-accuracy-v2-01-ga-accuracy",
+  "parent": "v020-exact-ppo-v2-01",
+  "created": "2026-10-29 23:52",
+  "task": "evolve_accuracy",
+  "architecture": "relational-memory-v2",
+  "teacher": "exact",
+  "frames": 35,
+  "epochs": 200,
+  "hiddenWidths": {
+    "decider": 512,
+    "model": 1024,
+    "shooter": 512
+  },
+  "seed": 42785,
+  "models": [
+    "Decider.mlmodelc",
+    "Decider.mlpackage.pt",
+    "Model.mlmodelc",
+    "Model.mlpackage.pt",
+    "Shooter.mlmodelc",
+    "Shooter.mlpackage.pt"
+  ],
+  "evolution": {
+    "attempts": 560,
+    "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-046/individual-004/Decider.mlpackage.pt",
+    "fitness": [
+      0.875,
+      -161.10900386887158,
+      1.775,
+      1.0,
+      -0.0,
+      -0.0,
+      502
+    ],
+    "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-046/individual-004",
+    "id": "gen-046/individual-004",
+    "index": 4,
+    "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-046/individual-004/Model.mlpackage.pt",
+    "origin": "mutation of gen-045/individual-000",
+    "parent": "gen-045/individual-000",
+    "pots": 502,
+    "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-046/individual-004/Shooter.mlpackage.pt",
+    "train": {
+      "attempts": 480,
+      "cueBallPotted": 0,
+      "drills": 480,
+      "firstContacts": 480,
+      "firstRate": 1.0,
+      "foulRate": 0.0,
+      "fouls": 0,
+      "meanTargetDistance": 161.10900386887158,
+      "points": 483,
+      "potRate": 0.9,
+      "pots": 432
+    },
+    "validation": {
+      "attempts": 80,
+      "cueBallPotted": 0,
+      "drills": 80,
+      "firstContacts": 80,
+      "firstRate": 1.0,
+      "foulRate": 0.0,
+      "fouls": 0,
+      "meanTargetDistance": 149.75110657005513,
+      "points": 81,
+      "potRate": 0.875,
+      "pots": 70
+    }
+  },
+  "evolutionSettings": {
+    "population": 12,
+    "generations": 64,
+    "evalFrames": 7,
+    "opponents": 2,
+    "mutation": 0.06,
+    "selfPlayError": 0.03,
+    "accuracyDrills": 160,
+    "accuracyValidationDrills": 80,
+    "accuracyRepeats": 3,
+    "accuracyValidationRepeats": 1,
+    "accuracyError": 0,
+    "accuracyPatience": 20,
+    "elite": 2,
+    "crossover": 0.35,
+    "seedVersions": false
+  }
+}

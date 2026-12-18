@@ -34,5 +34,8 @@ cp -R "$BUILT" build/Snooker.app
 if [ -d AI/Models ]; then
     mkdir -p build/Snooker.app/Contents/Resources
     cp -R AI/Models/*.mlmodelc build/Snooker.app/Contents/Resources/ 2>/dev/null || true
+    if [ -f AI/Models/deployed.json ]; then
+        cp AI/Models/deployed.json build/Snooker.app/Contents/Resources/deployed.json
+    fi
 fi
 echo "Built: $PWD/build/Snooker.app"

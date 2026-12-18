@@ -89,6 +89,33 @@ final class PlayerCameraTests: XCTestCase {
         XCTAssertEqual(down.standOff, PlayerCamera.Preset.sighting.standOff, accuracy: 0.001)
     }
 
+    /// X is held as a movement rather than a camera preset: it starts moving immediately, approaches the
+    /// crouch height smoothly, and comes back up the same way when the key is released.
+    func testTheCrouchEyeEasesDownAndBackUp() {
+        let firstFrame = PlayerCamera.easedCrouch(
+            progress: 0, toward: true, over: 1.0 / 60)
+        XCTAssertGreaterThan(firstFrame, 0, "the eye starts moving on the first frame")
+        XCTAssertLessThan(firstFrame, 0.2, "without jumping most of the way down")
+
+        var down = firstFrame
+        for _ in 1..<60 {
+            let next = PlayerCamera.easedCrouch(progress: down, toward: true, over: 1.0 / 60)
+            XCTAssertGreaterThan(next, down, "the eye keeps descending while X is held")
+            down = next
+        }
+        XCTAssertEqual(down, 1, accuracy: 0.01, "and reaches the crouching height smoothly")
+
+        let releaseFrame = PlayerCamera.easedCrouch(
+            progress: down, toward: false, over: 1.0 / 60)
+        XCTAssertLessThan(releaseFrame, down, "releasing X begins standing up immediately")
+        XCTAssertGreaterThan(releaseFrame, 0.8, "without jumping back to standing")
+        var up = releaseFrame
+        for _ in 1..<60 {
+            up = PlayerCamera.easedCrouch(progress: up, toward: false, over: 1.0 / 60)
+        }
+        XCTAssertEqual(up, 0, accuracy: 0.01, "and returns to the standing eye")
+    }
+
     /// And a camera built from a framing stands where the numbers say: the eye back along the line of
     /// aim by the stand-off, at the height given.
     func testACameraCanBeBuiltFromAFraming() {

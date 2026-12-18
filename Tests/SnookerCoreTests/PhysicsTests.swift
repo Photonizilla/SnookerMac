@@ -402,32 +402,186 @@ final class PhysicsTests: XCTestCase {
         XCTAssertGreaterThan(intoTheWood ?? 0, 1000, "and at the speed the ball went into it")
     }
 
-    /// The throat behind a jaw is a **live surface**, and a ball that rattles in a corner is answered
-    /// by it: the shot below is one of the fan across the corner's mouth, aimed wide enough that what
-    /// it meets is the facing rather than the hole. What shape it is answered by — the cushion's own
-    /// section, leaning at 65° to the cloth, rather than a wall standing square to it — is not
-    /// something a ball's path alone can be asked about: it is that `bounceOffThroat` and `bounceOffFace`
-    /// are one piece of code, and this is here so that it stays reachable.
+    /// The throat behind a corner jaw is a **live surface**, and a ball played squarely into the straight
+    /// part of the facing is answered by it. The contact is deliberately beyond the jaw arc, so this
+    /// asks the throat itself rather than the rubber round that meets it.
     func testACornerThroatAnswersAsACushionFaceDoes() {
-        let cut = PocketID.bottomLeft.cut
-        let from = Vec2(560, 560)
-        let aim = cut.mouth + cut.axis.perpendicular * 25
-        let world = PhysicsWorld(balls: [Ball(id: BallID.cue, color: .white, position: from)])
-        world.applyCueStrike(cueBallID: BallID.cue, direction: (aim - from).normalized,
-                             power: 1600, side: 0, vertical: 0.4)
+        for pocket in PocketID.allCases where pocket.isCorner {
+            let cut = pocket.cut
+            for jaw in [cut.jaws.0, cut.jaws.1] {
+                let alongThroat = cut.holeCentre - jaw.atTheThroat
+                let length = alongThroat.dot(cut.axis)
+                let wall = jaw.atTheThroat + cut.axis * (length * 0.15)
+                let toTheMiddle = cut.mouth - jaw.atTheThroat
+                let inward = (toTheMiddle - cut.axis * toTheMiddle.dot(cut.axis)).normalized
+                let contact = wall + inward * Table.cushionRestReach
+                var ball = Ball(id: BallID.cue, color: .white, position: contact + inward * 10)
+                ball.velocity = inward * -800
+                let world = PhysicsWorld(balls: [ball])
 
-        var answeredAt: [Double] = []
-        var clock = 0.0
-        while clock < 8, world.balls[0].onTable {
-            world.clearEvents()
-            world.step(dt: 1.0 / 240.0)
-            clock += 1.0 / 240.0
-            for event in world.events {
-                if case .throat(_, let speed) = event { answeredAt.append(speed) }
+                var answeredAt: [Double] = []
+                var clock = 0.0
+                while clock < 0.1, answeredAt.isEmpty {
+                    world.clearEvents()
+                    world.step(dt: 1.0 / 480.0)
+                    clock += 1.0 / 480.0
+                    for event in world.events {
+                        if case .throat(_, let speed) = event { answeredAt.append(speed) }
+                    }
+                }
+                XCTAssertFalse(answeredAt.isEmpty,
+                               "\(pocket.rawValue): the shot meets its facing")
+                XCTAssertGreaterThan(answeredAt.max() ?? 0, 100,
+                                     "\(pocket.rawValue): at a pace worth answering")
             }
         }
-        XCTAssertFalse(answeredAt.isEmpty, "the shot meets the facing, and the contact is reported")
-        XCTAssertGreaterThan(answeredAt.max() ?? 0, 100, "at a pace worth answering")
+    }
+
+    /// Every visible jaw arc is rubber, at both corner and middle pockets. The old cutoff rejected a
+    /// corner jaw's entire arc because its radial normals all pointed into the same half-plane as the
+    /// throat endpoint, letting a ball pass through the drawn jaw without an answer.
+    func testEveryJawArcBouncesABallAtItsMiddle() {
+        for pocket in PocketID.allCases {
+            let cut = pocket.cut
+            for jaw in [cut.jaws.0, cut.jaws.1] {
+                let fromCentreToFace = (jaw.atTheFace - jaw.centre).normalized
+                let fromCentreToEnd = (cut.meeting(of: jaw) - jaw.centre).normalized
+                let radial = (fromCentreToFace + fromCentreToEnd).normalized
+                let contactRadius = jaw.radius + Table.cushionRestReach
+                var ball = Ball(id: BallID.cue, color: .white,
+                                position: jaw.centre + radial * (contactRadius + 8))
+                ball.velocity = radial * -1200
+                let world = PhysicsWorld(balls: [ball])
+
+                var sawCushion = false
+                for _ in 0..<80 where !sawCushion {
+                    world.clearEvents()
+                    world.step(dt: 1.0 / 480.0)
+                    sawCushion = world.events.contains {
+                        if case .cushion = $0 { return true }
+                        return false
+                    }
+                }
+                XCTAssertTrue(sawCushion, "\(pocket.rawValue): the rounded jaw answers the ball")
+                XCTAssertGreaterThan(world.balls[0].velocity.dot(radial), 0,
+                                     "\(pocket.rawValue): and sends it back out of the jaw")
+                XCTAssertFalse(world.events.contains {
+                    if case .throat = $0 { return true }
+                    return false
+                }, "\(pocket.rawValue): this contact is rubber, before any throat joint")
+            }
+        }
+    }
+
+    /// Each rounded jaw meets its straight cushion at the tangent point without a gap or a double
+    /// bounce. The ball approaches that exact jaw-cushion joint along the shared normal.
+    func testEveryJawMeetsItsCushionAtTheJoint() {
+        for pocket in PocketID.allCases {
+            let cut = pocket.cut
+            for jaw in [cut.jaws.0, cut.jaws.1] {
+                let radial = (jaw.atTheFace - jaw.centre).normalized
+                let contactRadius = jaw.radius + Table.cushionRestReach
+                var ball = Ball(id: BallID.cue, color: .white,
+                                position: jaw.centre + radial * (contactRadius + 8))
+                ball.velocity = radial * -1000
+                let world = PhysicsWorld(balls: [ball])
+                var hits = 0
+                for _ in 0..<80 where hits == 0 {
+                    world.clearEvents()
+                    world.step(dt: 1.0 / 480.0)
+                    hits += world.events.filter {
+                        if case .cushion = $0 { return true }
+                        return false
+                    }.count
+                }
+                XCTAssertEqual(hits, 1, "\(pocket.rawValue): one clean answer at the shared joint")
+                XCTAssertGreaterThan(world.balls[0].velocity.dot(radial), 0,
+                                     "\(pocket.rawValue): the joint sends the ball back into play")
+            }
+        }
+    }
+
+    /// At a corner pocket the rubber jaw and the straight wood throat meet at one tangent point.
+    /// Approaching that point along their shared normal must produce one clean answer, not a gap or a
+    /// double collision from both colliders.
+    func testEveryCornerJawAndThroatMeetAtTheJoint() {
+        for pocket in PocketID.allCases where pocket.isCorner {
+            let cut = pocket.cut
+            for jaw in [cut.jaws.0, cut.jaws.1] {
+                let radial = (jaw.atTheThroat - jaw.centre).normalized
+                let contactRadius = jaw.radius + Table.cushionRestReach
+                var ball = Ball(id: BallID.cue, color: .white,
+                                position: jaw.centre + radial * (contactRadius + 8))
+                ball.velocity = radial * -1000
+                let world = PhysicsWorld(balls: [ball])
+                var answers = 0
+                for _ in 0..<80 where answers == 0 {
+                    world.clearEvents()
+                    world.step(dt: 1.0 / 480.0)
+                    answers += world.events.filter {
+                        switch $0 {
+                        case .cushion, .throat: return true
+                        default: return false
+                        }
+                    }.count
+                }
+                XCTAssertEqual(answers, 1, "\(pocket.rawValue): one answer at the jaw-throat joint")
+                XCTAssertGreaterThan(world.balls[0].velocity.dot(radial), 0,
+                                     "\(pocket.rawValue): the joint sends the ball back into play")
+            }
+        }
+    }
+
+    /// The back half of a jaw's mathematical circle is not a surface. At a middle pocket the hole cuts
+    /// the round short; a ball already over that hole must fall rather than bounce off an invisible jaw.
+    func testAMiddleJawDoesNotCollideInsideTheHoleBehindItsArc() {
+        for pocket in [PocketID.bottomMiddle, .topMiddle] {
+            let cut = pocket.cut
+            for jaw in [cut.jaws.0, cut.jaws.1] {
+                let start = atan2(jaw.atTheFace.y - jaw.centre.y, jaw.atTheFace.x - jaw.centre.x)
+                let endPoint = cut.meeting(of: jaw) - jaw.centre
+                let end = atan2(endPoint.y, endPoint.x)
+                let sweep = atan2(sin(end - start), cos(end - start))
+                let angle = end + (sweep >= 0 ? 30.0 : -30.0) * Double.pi / 180
+                let direction = Vec2(cos(angle), sin(angle))
+                let position = jaw.centre + direction * (jaw.radius + Table.ballRadius - 1)
+                XCTAssertTrue(cut.contains(position),
+                              "\(pocket.rawValue): the test point is over the hole")
+                var ball = Ball(id: BallID.cue, color: .white, position: position)
+                ball.velocity = direction * -1000
+                let world = PhysicsWorld(balls: [ball])
+                world.step(dt: 1.0 / 480.0)
+                XCTAssertFalse(world.events.contains {
+                    if case .cushion = $0 { return true }
+                    return false
+                }, "\(pocket.rawValue): the removed back half must not answer as a jaw")
+            }
+        }
+    }
+
+    /// A throat is a straight segment, not a capsule. Past its hole end a ball is in the well; a rounded
+    /// cap there would produce a phantom bounce off wood that the pocket has cut away.
+    func testAThroatDoesNotBounceBeyondTheHoleEnd() {
+        for pocket in PocketID.allCases where pocket.isCorner {
+            let cut = pocket.cut
+            for jaw in [cut.jaws.0, cut.jaws.1] {
+                let along = (cut.holeCentre - jaw.atTheThroat).dot(cut.axis)
+                let end = jaw.atTheThroat + cut.axis * along
+                let toTheMiddle = cut.mouth - jaw.atTheThroat
+                let inward = (toTheMiddle - cut.axis * toTheMiddle.dot(cut.axis)).normalized
+                let position = end + cut.axis * 10 + inward * 10
+                XCTAssertTrue(cut.contains(position),
+                              "\(pocket.rawValue): the test point is inside the hole beyond the facing")
+                var ball = Ball(id: BallID.cue, color: .white, position: position)
+                ball.velocity = inward * -500
+                let world = PhysicsWorld(balls: [ball])
+                world.step(dt: 1.0 / 480.0)
+                XCTAssertFalse(world.events.contains {
+                    if case .throat = $0 { return true }
+                    return false
+                }, "\(pocket.rawValue): the cut throat must not have a rounded cap inside the hole")
+            }
+        }
     }
 
     /// The cloth is not a floor a ball sticks to. A ball dropped onto it lands, comes back up, and
@@ -588,6 +742,76 @@ final class PhysicsTests: XCTestCase {
         let hit = collision(cue: Vec2(900, 889), object: Vec2(1400, 889), power: 1200, vertical: 0.4)
         XCTAssertEqual(hit.after.cue.x + hit.after.object.x, hit.before.x, accuracy: hit.before.x * 0.01,
                        "the collision must not gain or lose momentum")
+    }
+
+    /// TP A-14's ball-to-ball friction coefficient, evaluated at speeds in metres per second.
+    func testBallBallFrictionFallsWithRelativeTangentialSpeed() {
+        XCTAssertEqual(PhysicsWorld.ballFriction(relativeTangentialSpeed: 0), 0.117951,
+                       accuracy: 1e-12)
+        for speed in [0.25, 1.0, 2.0, 4.0, 8.0] {
+            let expected = 0.009951 + 0.108 * exp(-1.088 * speed)
+            XCTAssertEqual(PhysicsWorld.ballFriction(relativeTangentialSpeed: speed), expected,
+                           accuracy: 1e-12, "TP A-14 at \(speed) m/s")
+        }
+        XCTAssertGreaterThan(PhysicsWorld.ballFriction(relativeTangentialSpeed: 0.25),
+                             PhysicsWorld.ballFriction(relativeTangentialSpeed: 1))
+        XCTAssertGreaterThan(PhysicsWorld.ballFriction(relativeTangentialSpeed: 1),
+                             PhysicsWorld.ballFriction(relativeTangentialSpeed: 4))
+        XCTAssertGreaterThan(PhysicsWorld.ballFriction(relativeTangentialSpeed: 4),
+                             PhysicsWorld.minimumBallFriction)
+    }
+
+    /// The TP A-14 coefficient is a friction **cap**, not the impulse itself. A head-on contact has no
+    /// tangential motion between the contacting surfaces, so its actual friction impulse is zero even
+    /// though the zero-speed coefficient is 0.117951.
+    func testNoTangentialSlipProducesNoBallBallFriction() {
+        let cue = Vec2(1000, 1000)
+        let world = PhysicsWorld(balls: [
+            Ball(id: BallID.cue, color: .white, position: cue, velocity: Vec2(800, 0)),
+            Ball(id: BallID.firstRed, color: .red,
+                 position: Vec2(cue.x + Table.ballDiameter, cue.y)),
+        ])
+        for _ in 0..<20 where world.balls[1].velocity.length < 1 {
+            world.step(dt: 1.0 / 2400.0)
+        }
+
+        XCTAssertGreaterThan(PhysicsWorld.ballFriction(relativeTangentialSpeed: 0), 0,
+                             "the zero-speed limit of the coefficient is still nonzero")
+        XCTAssertGreaterThan(world.balls[1].velocity.x, 0, "the head-on impact transfers speed normally")
+        XCTAssertEqual(world.balls[0].velocity.y, 0, accuracy: 1e-12,
+                       "with no tangential slip the cue ball is not thrown sideways")
+        XCTAssertEqual(world.balls[1].velocity.y, 0, accuracy: 1e-12,
+                       "and the object ball is not thrown off the line of centres")
+        XCTAssertEqual(world.balls[0].spin.x, 0, accuracy: 1e-12)
+        XCTAssertEqual(world.balls[0].spin.z, 0, accuracy: 1e-12)
+        XCTAssertEqual(world.balls[1].spin.x, 0, accuracy: 1e-12)
+        XCTAssertEqual(world.balls[1].spin.z, 0, accuracy: 1e-12)
+    }
+
+    /// A slow cut grips harder than a hard one, so its object ball is thrown further from the line of
+    /// centres. This exercises the coefficient inside the actual ball collision rather than only its
+    /// standalone formula.
+    func testSlowBallCollisionThrowsMoreThanAHardOne() {
+        func throwInDegrees(at speed: Double) -> Double {
+            let offset = 26.0
+            let along = (Table.ballDiameter * Table.ballDiameter - offset * offset).squareRoot()
+            let cue = Vec2(1000, 1000)
+            let object = Vec2(cue.x + along, cue.y + offset)
+            let world = PhysicsWorld(balls: [
+                Ball(id: BallID.cue, color: .white, position: cue, velocity: Vec2(speed, 0)),
+                Ball(id: BallID.firstRed, color: .red, position: object),
+            ])
+            let line = atan2(object.y - cue.y, object.x - cue.x)
+            for _ in 0..<20 where world.balls[1].velocity.length < 1 {
+                world.step(dt: 1.0 / 2400.0)
+            }
+            let outgoing = atan2(world.balls[1].velocity.y, world.balls[1].velocity.x)
+            return (abs(line) - abs(outgoing)) * 180 / .pi
+        }
+        let slow = throwInDegrees(at: 500)
+        let hard = throwInDegrees(at: 3000)
+        XCTAssertGreaterThan(slow, hard,
+                             "low tangential speed has the higher TP A-14 friction coefficient")
     }
 
     /// Total angular momentum per unit mass about the table's origin, in mm²/s.
@@ -1512,6 +1736,28 @@ final class PhysicsTests: XCTestCase {
                        "a level cue does not clear the cushion across the table")
     }
 
+    /// Fitting leaves an air gap around every length of the cue, not merely around its tip. At the edge of
+    /// a cushion's clearance there is room for the exact stick but not for the same stick with that gap.
+    func testCueFittingClearanceIsAppliedToTheWholeTaper() {
+        var foundBoundary = false
+        for distance in stride(from: 20.0, through: 260.0, by: 1.0) {
+            let w = world(cue: Vec2(1000, Table.cushionRestReach + distance))
+            let bare = w.cueFits(
+                cueBallID: BallID.cue, yaw: .pi / 2,
+                elevation: FrameDriver.automaticLiftCap, draw: FrameDriver.maxCueDraw)
+            let guarded = w.cueFits(
+                cueBallID: BallID.cue, yaw: .pi / 2,
+                elevation: FrameDriver.automaticLiftCap, draw: FrameDriver.maxCueDraw,
+                clearance: PhysicsWorld.fittingClearance)
+            if bare, !guarded {
+                foundBoundary = true
+                break
+            }
+        }
+        XCTAssertTrue(foundBoundary,
+                      "the fitting clearance reserves space around the tapered cue's whole length")
+    }
+
     /// Spin moves the cue: the tip meets the ball up its face and the stick behind it is carried up
     /// with it, so a topped ball can be struck where a level cue has nowhere to put its tip.
     func testATipUpTheBallLiftsTheLineOfTheCue() {
@@ -1538,6 +1784,36 @@ final class PhysicsTests: XCTestCase {
         XCTAssertTrue(ballBehind.cueFits(cueBallID: BallID.cue, yaw: 0,
                                         elevation: 30 * .pi / 180, side: 0, vertical: 0.5, draw: 20),
                       "stood up and topped, it passes over it")
+    }
+
+    /// Once a tip is off the middle, the cue has a lean of its own. Its rest place and every draw or
+    /// follow-through step are along that cue, not along the unadjusted line of aim.
+    func testAnOffCentreCueMovesAlongItsOwnAxis() {
+        let centre = Vec3(1000, Table.centreY, Table.ballRadius)
+        let side = 0.5
+        let vertical = -0.4
+        let elevation = 30.0 * .pi / 180
+
+        let contact = PhysicsWorld.cueLine(
+            ballCentre: centre, yaw: 0, elevation: elevation, side: side, vertical: vertical)
+        let rest = PhysicsWorld.cueLine(
+            ballCentre: centre, yaw: 0, elevation: elevation, side: side, vertical: vertical,
+            gap: Table.cueTipGap)
+        let drawn = PhysicsWorld.cueLine(
+            ballCentre: centre, yaw: 0, elevation: elevation, side: side, vertical: vertical,
+            gap: Table.cueTipGap + 100)
+
+        XCTAssertEqual((contact.tip - centre).length, Table.ballRadius, accuracy: 1e-9,
+                       "the cue line starts at the contact on the ball")
+        XCTAssertGreaterThan(abs(contact.axis.y), 1e-6,
+                             "side spin gives the cue its own line")
+        XCTAssertLessThan(contact.axis.z, 0, "and the lifted cue still points down at the ball")
+        XCTAssertEqual((rest.tip - contact.tip).length, Table.cueTipGap, accuracy: 1e-9,
+                       "the rest gap is measured from the contact")
+        XCTAssertLessThan((rest.tip - contact.tip + contact.axis * Table.cueTipGap).length, 1e-9,
+                          "straight back down the cue")
+        XCTAssertLessThan((drawn.tip - rest.tip + contact.axis * 100).length, 1e-9,
+                          "drawing 100 mm moves only along the cue's own axis")
     }
 
 }

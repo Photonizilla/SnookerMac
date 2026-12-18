@@ -70,6 +70,12 @@ final class RulesTests: XCTestCase {
         // Both openings take a ball, and on this table they are the same width.
         XCTAssertGreaterThan(Table.cornerPocketMouth, Table.ballDiameter)
         XCTAssertEqual(Table.middlePocketMouth, Table.cornerPocketMouth, accuracy: 0.001)
+
+        // The holes themselves are larger than the mouth so their rims meet the wider bottom of
+        // the leaning throat. The corners keep their own extra opening beyond that.
+        XCTAssertEqual(Table.pocketHoleClearance, 7.798989744580695, accuracy: 0.001)
+        XCTAssertEqual(Table.middlePocketHoleDiameter, 124.689, accuracy: 0.001)
+        XCTAssertEqual(Table.cornerPocketHoleDiameter, 150, accuracy: 0.001)
     }
 
     /// The pocket the table is cut to (Rule 1(g)): a passage the width of the mouth — down the 45°
@@ -101,6 +107,11 @@ final class RulesTests: XCTestCase {
             XCTAssertEqual(cut.tipA.distance(to: cut.tipB), pocket.mouth, accuracy: 0.001,
                            "\(pocket.rawValue): the mouth is measured between the two jaw tips")
 
+            if pocket.isCorner {
+                XCTAssertEqual(cut.holeRadius, 75, accuracy: 1e-6,
+                    "\(pocket.rawValue): every corner hole has a 75 mm radius")
+            }
+
             // And the hole is pushed out past the passage by that same setback and the pull — once
             // along the outward of each cushion the pocket is cut in, so a corner's hole moves out
             // along both of the cushion faces that meet there and a middle pocket's out square to its
@@ -109,8 +120,13 @@ final class RulesTests: XCTestCase {
             let cutIn = Set([cut.tipA, cut.tipB].map { PocketCut.outward(at: $0) })
             let pushedOut = cutIn.map { $0 * pushedBy }.reduce(Vec2.zero, +)
             let straightDown = cut.mouth + cut.axis * cut.passageLength
-            XCTAssertEqual(cut.holeCentre.distance(to: straightDown + pushedOut), 0, accuracy: 1e-9,
-                           "\(pocket.rawValue): the hole is pushed out by the setback and the pull")
+            let pushedCentre = straightDown + pushedOut
+            let expectedCentre = pocket.isCorner
+                ? pushedCentre + (cut.mouth - pushedCentre).normalized
+                    * Table.cornerPocketHoleCentreInset
+                : pushedCentre
+            XCTAssertEqual(cut.holeCentre.distance(to: expectedCentre), 0, accuracy: 1e-9,
+                           "\(pocket.rawValue): the hole is pushed out, and a corner is then moved inwards to the cloth tangency")
             XCTAssertEqual(pushedOut.length,
                            pocket.isCorner ? pushedBy * 2.0.squareRoot() : pushedBy,
                            accuracy: 1e-9,
@@ -697,8 +713,9 @@ final class RulesTests: XCTestCase {
         answered.askOffenderToPlayAgain()
         XCTAssertFalse(answered.canChooseSomethingElse, "an answer that is not 'play from here' is final")
 
-        let replaced = aFoulToAnswer()
+        let replaced = foulAndMiss()
         replaced.acceptPositionLeft()
+        XCTAssertTrue(replaced.canChooseSomethingElse)
         replaced.requestOriginalPosition()
         XCTAssertFalse(replaced.canChooseSomethingElse, "and so is having the balls put back")
     }
@@ -1012,6 +1029,72 @@ final class RulesTests: XCTestCase {
         }
         XCTAssertTrue(decision.canRequestOriginalPosition,
                       "Rule 14(b): the balls may be replaced and the offender asked to play again")
+    }
+
+    func testBallsCannotBeReplacedWhenTheIncomingPlayerNeedsSnookers() {
+        let game = newGame(reds: 1)
+        game.withState { state in
+            state.scores = [60, 0]
+            state.ballsOnTable = [BallID.cue, BallID.firstRed, BallID.black]
+            state.ballPositions[BallID.cue] = Vec2(1000, 889)
+            state.ballPositions[BallID.firstRed] = Vec2(2000, 889)
+            state.ballPositions[BallID.black] = Vec2(1400, 1400)
+        }
+        game.rememberLayout()
+        var report = StrokeReport()
+        report.firstContacts = [BallID.black]
+        _ = game.applyStroke(report, cueBallStart: Vec2(1000, 889),
+                             cueBallEnd: Vec2(1500, 1200))
+        guard case .afterMiss(let decision) = game.state.pending else {
+            return XCTFail("expected a foul and a miss")
+        }
+        XCTAssertEqual(game.state.currentPlayer, 1)
+        XCTAssertTrue(game.state.scores[1] + game.remainingPoints() < game.state.scores[0],
+                      "the incoming player needs snookers")
+        XCTAssertFalse(decision.canRequestOriginalPosition)
+        let afterStroke = game.state.ballPositions
+        let scoreAfterStroke = game.state.scores
+        game.requestOriginalPosition()
+        XCTAssertEqual(game.state.ballPositions, afterStroke,
+                       "a disallowed replacement request must not move the balls")
+        XCTAssertEqual(game.state.scores, scoreAfterStroke)
+        guard case .afterMiss = game.state.pending else {
+            return XCTFail("the pending decision must remain unanswered")
+        }
+    }
+
+    /// The restriction is symmetric: a striker who already needs snookers cannot commit a foul and
+    /// miss and then use the replacement option to put the balls back. The player who is ahead — the
+    /// incoming player in this case — does not need snookers, but the offender does.
+    func testBallsCannotBeReplacedWhenTheOffenderNeedsSnookers() {
+        let game = newGame(reds: 1)
+        game.withState { state in
+            state.scores = [0, 60]
+            state.ballsOnTable = [BallID.cue, BallID.firstRed, BallID.black]
+            state.ballPositions[BallID.cue] = Vec2(1000, 889)
+            state.ballPositions[BallID.firstRed] = Vec2(2000, 889)
+            state.ballPositions[BallID.black] = Vec2(1400, 1400)
+        }
+        XCTAssertTrue(game.state.scores[0] + game.remainingPoints() < game.state.scores[1],
+                      "the striker needs snookers before the stroke")
+        game.rememberLayout()
+        var report = StrokeReport()
+        report.firstContacts = [BallID.black]
+        _ = game.applyStroke(report, cueBallStart: Vec2(1000, 889),
+                             cueBallEnd: Vec2(1500, 1200))
+        guard case .afterMiss(let decision) = game.state.pending else {
+            return XCTFail("expected a foul and a miss")
+        }
+        XCTAssertEqual(game.state.currentPlayer, 1, "the non-offender is answering")
+        XCTAssertFalse(decision.canRequestOriginalPosition,
+                       "the offender's need for snookers removes the replacement option")
+        let afterStroke = game.state.ballPositions
+        game.requestOriginalPosition()
+        XCTAssertEqual(game.state.ballPositions, afterStroke,
+                       "a disallowed replacement must leave the balls where the miss left them")
+        guard case .afterMiss = game.state.pending else {
+            return XCTFail("the question must remain unanswered")
+        }
     }
 
     func testAnOrdinaryFoulDoesNotAllowTheBallsToBeReplaced() {
@@ -1819,6 +1902,23 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(game.state.scores, [0, 0])
         XCTAssertEqual(game.state.redsRemaining, 15)
         XCTAssertEqual(game.state.ballPositions[BallID.black], Table.blackSpot)
+    }
+
+    /// Rule 17(c): the player who made the frame's opening stroke breaks again after a re-rack,
+    /// even if the turn has changed hands before the stalemate.
+    func testReRackRestoresTheOriginalBreaker() {
+        let game = newGame()
+        XCTAssertEqual(game.state.openingPlayer, 0)
+        game.withState { $0.currentPlayer = 1 }
+
+        game.reRack()
+
+        XCTAssertEqual(game.state.openingPlayer, 0)
+        XCTAssertEqual(game.state.currentPlayer, 0)
+
+        game.withState { $0.currentPlayer = 1 }
+        game.reRack()
+        XCTAssertEqual(game.state.currentPlayer, 0, "a second re-rack keeps the same original breaker")
     }
 
     func testRemainingPointsCountsRedsPlusColours() {

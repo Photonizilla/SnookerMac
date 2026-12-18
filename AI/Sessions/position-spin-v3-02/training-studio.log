@@ -1,0 +1,545 @@
+
+=== Creating the positional session ===
+$ /bin/mkdir -p /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02
+
+=== Copying the base Decider ===
+$ /bin/rm -rf /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Decider.mlmodelc
+
+=== Copying the base Decider ===
+$ /bin/cp -R /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v043-position-foundation-v3-02/Decider.mlmodelc /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Decider.mlmodelc
+
+=== Copying the base Decider ===
+$ /bin/rm -rf /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Decider.mlpackage
+
+=== Copying the base Decider weights ===
+$ /bin/cp /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v043-position-foundation-v3-02/Decider.mlpackage.pt /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Decider.mlpackage.pt
+
+=== Copying the base Model ===
+$ /bin/rm -rf /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlmodelc
+
+=== Copying the base Model ===
+$ /bin/cp -R /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v043-position-foundation-v3-02/Model.mlmodelc /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlmodelc
+
+=== Copying the base Model ===
+$ /bin/rm -rf /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlpackage
+
+=== Copying the base Model ===
+$ /bin/cp -R /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v043-position-foundation-v3-02/Model.mlpackage /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlpackage
+
+=== Copying the base Model weights ===
+$ /bin/cp /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v043-position-foundation-v3-02/Model.mlpackage.pt /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlpackage.pt
+
+=== Copying the base Shooter ===
+$ /bin/rm -rf /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Shooter.mlmodelc
+
+=== Copying the base Shooter ===
+$ /bin/cp -R /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v043-position-foundation-v3-02/Shooter.mlmodelc /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Shooter.mlmodelc
+
+=== Copying the base Shooter ===
+$ /bin/rm -rf /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Shooter.mlpackage
+
+=== Copying the base Shooter ===
+$ /bin/cp -R /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v043-position-foundation-v3-02/Shooter.mlpackage /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Shooter.mlpackage
+
+=== Copying the base Shooter weights ===
+$ /bin/cp /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v043-position-foundation-v3-02/Shooter.mlpackage.pt /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Shooter.mlpackage.pt
+
+=== Generating spin-rich positional drills (position_spin) ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/build/Snooker.app/Contents/MacOS/Snooker --ai-export-position /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/position-training.bin --exact --frames 240 --reds 1 --seed 23789 --position-cushion
+  positional frame 1: 1 geometries, 13 samples, 8 successful variants
+  positional frame 2: 2 geometries, 26 samples, 16 successful variants
+  positional frame 3: 3 geometries, 39 samples, 23 successful variants
+  positional frame 4: 4 geometries, 52 samples, 30 successful variants
+  positional frame 5: 5 geometries, 65 samples, 38 successful variants
+  positional frame 6: 6 geometries, 78 samples, 46 successful variants
+  positional frame 7: 7 geometries, 91 samples, 54 successful variants
+  positional frame 8: 8 geometries, 104 samples, 62 successful variants
+  positional frame 9: 9 geometries, 117 samples, 70 successful variants
+  positional frame 10: 10 geometries, 130 samples, 78 successful variants
+  positional frame 11: 11 geometries, 143 samples, 86 successful variants
+  positional frame 12: 12 geometries, 156 samples, 94 successful variants
+  positional frame 13: 13 geometries, 169 samples, 102 successful variants
+  positional frame 14: 14 geometries, 182 samples, 110 successful variants
+  positional frame 15: 15 geometries, 195 samples, 118 successful variants
+  positional frame 16: 16 geometries, 208 samples, 126 successful variants
+  positional frame 17: 17 geometries, 221 samples, 134 successful variants
+  positional frame 18: 18 geometries, 234 samples, 142 successful variants
+  positional frame 19: 19 geometries, 247 samples, 150 successful variants
+  positional frame 20: 20 geometries, 260 samples, 158 successful variants
+  positional frame 21: 21 geometries, 273 samples, 166 successful variants
+  positional frame 22: 22 geometries, 286 samples, 174 successful variants
+  positional frame 23: 23 geometries, 299 samples, 182 successful variants
+  positional frame 24: 24 geometries, 312 samples, 190 successful variants
+  positional frame 25: 25 geometries, 325 samples, 198 successful variants
+  positional frame 26: 26 geometries, 338 samples, 206 successful variants
+  positional frame 27: 27 geometries, 351 samples, 214 successful variants
+  positional frame 28: 28 geometries, 364 samples, 222 successful variants
+  positional frame 29: 29 geometries, 377 samples, 230 successful variants
+  positional frame 30: 30 geometries, 390 samples, 238 successful variants
+  positional frame 31: 31 geometries, 403 samples, 245 successful variants
+  positional frame 32: 32 geometries, 416 samples, 253 successful variants
+  positional frame 33: 33 geometries, 429 samples, 260 successful variants
+  positional frame 34: 34 geometries, 442 samples, 267 successful variants
+  positional frame 35: 35 geometries, 455 samples, 275 successful variants
+  positional frame 36: 36 geometries, 468 samples, 282 successful variants
+  positional frame 37: 37 geometries, 481 samples, 290 successful variants
+  positional frame 38: 38 geometries, 494 samples, 298 successful variants
+  positional frame 39: 39 geometries, 507 samples, 305 successful variants
+  positional frame 40: 40 geometries, 520 samples, 312 successful variants
+  positional frame 41: 41 geometries, 533 samples, 320 successful variants
+  positional frame 42: 42 geometries, 546 samples, 328 successful variants
+  positional frame 43: 43 geometries, 559 samples, 336 successful variants
+  positional frame 44: 44 geometries, 572 samples, 344 successful variants
+  positional frame 45: 45 geometries, 585 samples, 352 successful variants
+  positional frame 46: 46 geometries, 598 samples, 360 successful variants
+  positional frame 47: 47 geometries, 611 samples, 368 successful variants
+  positional frame 48: 48 geometries, 624 samples, 376 successful variants
+  positional frame 49: 49 geometries, 637 samples, 384 successful variants
+  positional frame 50: 50 geometries, 650 samples, 392 successful variants
+  positional frame 51: 51 geometries, 663 samples, 400 successful variants
+  positional frame 52: 52 geometries, 676 samples, 408 successful variants
+  positional frame 53: 53 geometries, 689 samples, 416 successful variants
+  positional frame 54: 54 geometries, 702 samples, 424 successful variants
+  positional frame 55: 55 geometries, 715 samples, 432 successful variants
+  positional frame 56: 56 geometries, 728 samples, 440 successful variants
+  positional frame 57: 57 geometries, 741 samples, 448 successful variants
+  positional frame 58: 58 geometries, 754 samples, 456 successful variants
+  positional frame 59: 59 geometries, 767 samples, 464 successful variants
+  positional frame 60: 60 geometries, 780 samples, 472 successful variants
+  positional frame 61: 61 geometries, 793 samples, 480 successful variants
+  positional frame 62: 62 geometries, 806 samples, 488 successful variants
+  positional frame 63: 63 geometries, 819 samples, 496 successful variants
+  positional frame 64: 64 geometries, 832 samples, 504 successful variants
+  positional frame 65: 65 geometries, 845 samples, 512 successful variants
+  positional frame 66: 66 geometries, 858 samples, 520 successful variants
+  positional frame 67: 67 geometries, 871 samples, 527 successful variants
+  positional frame 68: 68 geometries, 884 samples, 535 successful variants
+  positional frame 69: 69 geometries, 897 samples, 542 successful variants
+  positional frame 70: 70 geometries, 910 samples, 549 successful variants
+  positional frame 71: 71 geometries, 923 samples, 557 successful variants
+  positional frame 72: 72 geometries, 936 samples, 564 successful variants
+  positional frame 73: 73 geometries, 949 samples, 572 successful variants
+  positional frame 74: 74 geometries, 962 samples, 580 successful variants
+  positional frame 75: 75 geometries, 975 samples, 587 successful variants
+  positional frame 76: 76 geometries, 988 samples, 594 successful variants
+  positional frame 77: 77 geometries, 1001 samples, 602 successful variants
+  positional frame 78: 78 geometries, 1014 samples, 610 successful variants
+  positional frame 79: 79 geometries, 1027 samples, 618 successful variants
+  positional frame 80: 80 geometries, 1040 samples, 626 successful variants
+  positional frame 81: 81 geometries, 1053 samples, 634 successful variants
+  positional frame 82: 82 geometries, 1066 samples, 642 successful variants
+  positional frame 83: 83 geometries, 1079 samples, 650 successful variants
+  positional frame 84: 84 geometries, 1092 samples, 658 successful variants
+  positional frame 85: 85 geometries, 1105 samples, 666 successful variants
+  positional frame 86: 86 geometries, 1118 samples, 674 successful variants
+  positional frame 87: 87 geometries, 1131 samples, 682 successful variants
+  positional frame 88: 88 geometries, 1144 samples, 690 successful variants
+  positional frame 89: 89 geometries, 1157 samples, 698 successful variants
+  positional frame 90: 90 geometries, 1170 samples, 706 successful variants
+  positional frame 91: 91 geometries, 1183 samples, 714 successful variants
+  positional frame 92: 92 geometries, 1196 samples, 722 successful variants
+  positional frame 93: 93 geometries, 1209 samples, 730 successful variants
+  positional frame 94: 94 geometries, 1222 samples, 738 successful variants
+  positional frame 95: 95 geometries, 1235 samples, 746 successful variants
+  positional frame 96: 96 geometries, 1248 samples, 754 successful variants
+  positional frame 97: 97 geometries, 1261 samples, 762 successful variants
+  positional frame 98: 98 geometries, 1274 samples, 770 successful variants
+  positional frame 99: 99 geometries, 1287 samples, 778 successful variants
+  positional frame 100: 100 geometries, 1300 samples, 786 successful variants
+  positional frame 101: 101 geometries, 1313 samples, 794 successful variants
+  positional frame 102: 102 geometries, 1326 samples, 802 successful variants
+  positional frame 103: 103 geometries, 1339 samples, 809 successful variants
+  positional frame 104: 104 geometries, 1352 samples, 817 successful variants
+  positional frame 105: 105 geometries, 1365 samples, 824 successful variants
+  positional frame 106: 106 geometries, 1378 samples, 831 successful variants
+  positional frame 107: 107 geometries, 1391 samples, 839 successful variants
+  positional frame 108: 108 geometries, 1404 samples, 846 successful variants
+  positional frame 109: 109 geometries, 1417 samples, 854 successful variants
+  positional frame 110: 110 geometries, 1430 samples, 862 successful variants
+  positional frame 111: 111 geometries, 1443 samples, 869 successful variants
+  positional frame 112: 112 geometries, 1456 samples, 876 successful variants
+  positional frame 113: 113 geometries, 1469 samples, 884 successful variants
+  positional frame 114: 114 geometries, 1482 samples, 892 successful variants
+  positional frame 115: 115 geometries, 1495 samples, 900 successful variants
+  positional frame 116: 116 geometries, 1508 samples, 908 successful variants
+  positional frame 117: 117 geometries, 1521 samples, 916 successful variants
+  positional frame 118: 118 geometries, 1534 samples, 924 successful variants
+  positional frame 119: 119 geometries, 1547 samples, 932 successful variants
+  positional frame 120: 120 geometries, 1560 samples, 940 successful variants
+  positional frame 121: 121 geometries, 1573 samples, 948 successful variants
+  positional frame 122: 122 geometries, 1586 samples, 956 successful variants
+  positional frame 123: 123 geometries, 1599 samples, 964 successful variants
+  positional frame 124: 124 geometries, 1612 samples, 972 successful variants
+  positional frame 125: 125 geometries, 1625 samples, 980 successful variants
+  positional frame 126: 126 geometries, 1638 samples, 988 successful variants
+  positional frame 127: 127 geometries, 1651 samples, 996 successful variants
+  positional frame 128: 128 geometries, 1664 samples, 1004 successful variants
+  positional frame 129: 129 geometries, 1677 samples, 1012 successful variants
+  positional frame 130: 130 geometries, 1690 samples, 1020 successful variants
+  positional frame 131: 131 geometries, 1703 samples, 1028 successful variants
+  positional frame 132: 132 geometries, 1716 samples, 1036 successful variants
+  positional frame 133: 133 geometries, 1729 samples, 1044 successful variants
+  positional frame 134: 134 geometries, 1742 samples, 1052 successful variants
+  positional frame 135: 135 geometries, 1755 samples, 1060 successful variants
+  positional frame 136: 136 geometries, 1768 samples, 1068 successful variants
+  positional frame 137: 137 geometries, 1781 samples, 1076 successful variants
+  positional frame 138: 138 geometries, 1794 samples, 1084 successful variants
+  positional frame 139: 139 geometries, 1807 samples, 1091 successful variants
+  positional frame 140: 140 geometries, 1820 samples, 1099 successful variants
+  positional frame 141: 141 geometries, 1833 samples, 1106 successful variants
+  positional frame 142: 142 geometries, 1846 samples, 1113 successful variants
+  positional frame 143: 143 geometries, 1859 samples, 1121 successful variants
+  positional frame 144: 144 geometries, 1872 samples, 1128 successful variants
+  positional frame 145: 145 geometries, 1885 samples, 1136 successful variants
+  positional frame 146: 146 geometries, 1898 samples, 1144 successful variants
+  positional frame 147: 147 geometries, 1911 samples, 1151 successful variants
+  positional frame 148: 148 geometries, 1924 samples, 1158 successful variants
+  positional frame 149: 149 geometries, 1937 samples, 1166 successful variants
+  positional frame 150: 150 geometries, 1950 samples, 1174 successful variants
+  positional frame 151: 151 geometries, 1963 samples, 1182 successful variants
+  positional frame 152: 152 geometries, 1976 samples, 1190 successful variants
+  positional frame 153: 153 geometries, 1989 samples, 1198 successful variants
+  positional frame 154: 154 geometries, 2002 samples, 1206 successful variants
+  positional frame 155: 155 geometries, 2015 samples, 1214 successful variants
+  positional frame 156: 156 geometries, 2028 samples, 1222 successful variants
+  positional frame 157: 157 geometries, 2041 samples, 1230 successful variants
+  positional frame 158: 158 geometries, 2054 samples, 1238 successful variants
+  positional frame 159: 159 geometries, 2067 samples, 1246 successful variants
+  positional frame 160: 160 geometries, 2080 samples, 1254 successful variants
+  positional frame 161: 161 geometries, 2093 samples, 1262 successful variants
+  positional frame 162: 162 geometries, 2106 samples, 1270 successful variants
+  positional frame 163: 163 geometries, 2119 samples, 1278 successful variants
+  positional frame 164: 164 geometries, 2132 samples, 1286 successful variants
+  positional frame 165: 165 geometries, 2145 samples, 1294 successful variants
+  positional frame 166: 166 geometries, 2158 samples, 1302 successful variants
+  positional frame 167: 167 geometries, 2171 samples, 1310 successful variants
+  positional frame 168: 168 geometries, 2184 samples, 1318 successful variants
+  positional frame 169: 169 geometries, 2197 samples, 1326 successful variants
+  positional frame 170: 170 geometries, 2210 samples, 1334 successful variants
+  positional frame 171: 171 geometries, 2223 samples, 1342 successful variants
+  positional frame 172: 172 geometries, 2236 samples, 1350 successful variants
+  positional frame 173: 173 geometries, 2249 samples, 1358 successful variants
+  positional frame 174: 174 geometries, 2262 samples, 1366 successful variants
+  positional frame 175: 175 geometries, 2275 samples, 1373 successful variants
+  positional frame 176: 176 geometries, 2288 samples, 1381 successful variants
+  positional frame 177: 177 geometries, 2301 samples, 1388 successful variants
+  positional frame 178: 178 geometries, 2314 samples, 1395 successful variants
+  positional frame 179: 179 geometries, 2327 samples, 1403 successful variants
+  positional frame 180: 180 geometries, 2340 samples, 1410 successful variants
+  positional frame 181: 181 geometries, 2353 samples, 1418 successful variants
+  positional frame 182: 182 geometries, 2366 samples, 1426 successful variants
+  positional frame 183: 183 geometries, 2379 samples, 1433 successful variants
+  positional frame 184: 184 geometries, 2392 samples, 1440 successful variants
+  positional frame 185: 185 geometries, 2405 samples, 1448 successful variants
+  positional frame 186: 186 geometries, 2418 samples, 1456 successful variants
+  positional frame 187: 187 geometries, 2431 samples, 1464 successful variants
+  positional frame 188: 188 geometries, 2444 samples, 1472 successful variants
+  positional frame 189: 189 geometries, 2457 samples, 1480 successful variants
+  positional frame 190: 190 geometries, 2470 samples, 1488 successful variants
+  positional frame 191: 191 geometries, 2483 samples, 1496 successful variants
+  positional frame 192: 192 geometries, 2496 samples, 1504 successful variants
+  positional frame 193: 193 geometries, 2509 samples, 1512 successful variants
+  positional frame 194: 194 geometries, 2522 samples, 1520 successful variants
+  positional frame 195: 195 geometries, 2535 samples, 1528 successful variants
+  positional frame 196: 196 geometries, 2548 samples, 1536 successful variants
+  positional frame 197: 197 geometries, 2561 samples, 1544 successful variants
+  positional frame 198: 198 geometries, 2574 samples, 1552 successful variants
+  positional frame 199: 199 geometries, 2587 samples, 1560 successful variants
+  positional frame 200: 200 geometries, 2600 samples, 1568 successful variants
+  positional frame 201: 201 geometries, 2613 samples, 1576 successful variants
+  positional frame 202: 202 geometries, 2626 samples, 1584 successful variants
+  positional frame 203: 203 geometries, 2639 samples, 1592 successful variants
+  positional frame 204: 204 geometries, 2652 samples, 1600 successful variants
+  positional frame 205: 205 geometries, 2665 samples, 1608 successful variants
+  positional frame 206: 206 geometries, 2678 samples, 1616 successful variants
+  positional frame 207: 207 geometries, 2691 samples, 1624 successful variants
+  positional frame 208: 208 geometries, 2704 samples, 1632 successful variants
+  positional frame 209: 209 geometries, 2717 samples, 1640 successful variants
+  positional frame 210: 210 geometries, 2730 samples, 1648 successful variants
+  positional frame 211: 211 geometries, 2743 samples, 1655 successful variants
+  positional frame 212: 212 geometries, 2756 samples, 1663 successful variants
+  positional frame 213: 213 geometries, 2769 samples, 1670 successful variants
+  positional frame 214: 214 geometries, 2782 samples, 1677 successful variants
+  positional frame 215: 215 geometries, 2795 samples, 1685 successful variants
+  positional frame 216: 216 geometries, 2808 samples, 1692 successful variants
+  positional frame 217: 217 geometries, 2821 samples, 1700 successful variants
+  positional frame 218: 218 geometries, 2834 samples, 1708 successful variants
+  positional frame 219: 219 geometries, 2847 samples, 1715 successful variants
+  positional frame 220: 220 geometries, 2860 samples, 1722 successful variants
+  positional frame 221: 221 geometries, 2873 samples, 1730 successful variants
+  positional frame 222: 222 geometries, 2886 samples, 1738 successful variants
+  positional frame 223: 223 geometries, 2899 samples, 1746 successful variants
+  positional frame 224: 224 geometries, 2912 samples, 1754 successful variants
+  positional frame 225: 225 geometries, 2925 samples, 1762 successful variants
+  positional frame 226: 226 geometries, 2938 samples, 1770 successful variants
+  positional frame 227: 227 geometries, 2951 samples, 1778 successful variants
+  positional frame 228: 228 geometries, 2964 samples, 1786 successful variants
+  positional frame 229: 229 geometries, 2977 samples, 1794 successful variants
+  positional frame 230: 230 geometries, 2990 samples, 1802 successful variants
+  positional frame 231: 231 geometries, 3003 samples, 1810 successful variants
+  positional frame 232: 232 geometries, 3016 samples, 1818 successful variants
+  positional frame 233: 233 geometries, 3029 samples, 1826 successful variants
+  positional frame 234: 234 geometries, 3042 samples, 1834 successful variants
+  positional frame 235: 235 geometries, 3055 samples, 1842 successful variants
+  positional frame 236: 236 geometries, 3068 samples, 1850 successful variants
+  positional frame 237: 237 geometries, 3081 samples, 1858 successful variants
+  positional frame 238: 238 geometries, 3094 samples, 1866 successful variants
+  positional frame 239: 239 geometries, 3107 samples, 1874 successful variants
+  positional frame 240: 240 geometries, 3120 samples, 1882 successful variants
+wrote 3120 positional candidate rows (1882 successful) from 240 geometries to /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/position-training.bin
+
+=== Generating independent positional validation drills ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/build/Snooker.app/Contents/MacOS/Snooker --ai-export-position /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/position-validation.bin --exact --frames 120 --reds 1 --seed 33796 --position-cushion
+  positional frame 1: 1 geometries, 13 samples, 8 successful variants
+  positional frame 2: 2 geometries, 26 samples, 16 successful variants
+  positional frame 3: 3 geometries, 39 samples, 23 successful variants
+  positional frame 4: 4 geometries, 52 samples, 30 successful variants
+  positional frame 5: 5 geometries, 65 samples, 38 successful variants
+  positional frame 6: 6 geometries, 78 samples, 46 successful variants
+  positional frame 7: 7 geometries, 91 samples, 54 successful variants
+  positional frame 8: 8 geometries, 104 samples, 62 successful variants
+  positional frame 9: 9 geometries, 117 samples, 70 successful variants
+  positional frame 10: 10 geometries, 130 samples, 78 successful variants
+  positional frame 11: 11 geometries, 143 samples, 86 successful variants
+  positional frame 12: 12 geometries, 156 samples, 94 successful variants
+  positional frame 13: 13 geometries, 169 samples, 102 successful variants
+  positional frame 14: 14 geometries, 182 samples, 110 successful variants
+  positional frame 15: 15 geometries, 195 samples, 118 successful variants
+  positional frame 16: 16 geometries, 208 samples, 126 successful variants
+  positional frame 17: 17 geometries, 221 samples, 134 successful variants
+  positional frame 18: 18 geometries, 234 samples, 142 successful variants
+  positional frame 19: 19 geometries, 247 samples, 150 successful variants
+  positional frame 20: 20 geometries, 260 samples, 158 successful variants
+  positional frame 21: 21 geometries, 273 samples, 166 successful variants
+  positional frame 22: 22 geometries, 286 samples, 174 successful variants
+  positional frame 23: 23 geometries, 299 samples, 182 successful variants
+  positional frame 24: 24 geometries, 312 samples, 190 successful variants
+  positional frame 25: 25 geometries, 325 samples, 198 successful variants
+  positional frame 26: 26 geometries, 338 samples, 206 successful variants
+  positional frame 27: 27 geometries, 351 samples, 214 successful variants
+  positional frame 28: 28 geometries, 364 samples, 222 successful variants
+  positional frame 29: 29 geometries, 377 samples, 230 successful variants
+  positional frame 30: 30 geometries, 390 samples, 238 successful variants
+  positional frame 31: 31 geometries, 403 samples, 245 successful variants
+  positional frame 32: 32 geometries, 416 samples, 253 successful variants
+  positional frame 33: 33 geometries, 429 samples, 260 successful variants
+  positional frame 34: 34 geometries, 442 samples, 267 successful variants
+  positional frame 35: 35 geometries, 455 samples, 275 successful variants
+  positional frame 36: 36 geometries, 468 samples, 282 successful variants
+  positional frame 37: 37 geometries, 481 samples, 290 successful variants
+  positional frame 38: 38 geometries, 494 samples, 298 successful variants
+  positional frame 39: 39 geometries, 507 samples, 305 successful variants
+  positional frame 40: 40 geometries, 520 samples, 312 successful variants
+  positional frame 41: 41 geometries, 533 samples, 320 successful variants
+  positional frame 42: 42 geometries, 546 samples, 328 successful variants
+  positional frame 43: 43 geometries, 559 samples, 336 successful variants
+  positional frame 44: 44 geometries, 572 samples, 344 successful variants
+  positional frame 45: 45 geometries, 585 samples, 352 successful variants
+  positional frame 46: 46 geometries, 598 samples, 360 successful variants
+  positional frame 47: 47 geometries, 611 samples, 368 successful variants
+  positional frame 48: 48 geometries, 624 samples, 376 successful variants
+  positional frame 49: 49 geometries, 637 samples, 384 successful variants
+  positional frame 50: 50 geometries, 650 samples, 392 successful variants
+  positional frame 51: 51 geometries, 663 samples, 400 successful variants
+  positional frame 52: 52 geometries, 676 samples, 408 successful variants
+  positional frame 53: 53 geometries, 689 samples, 416 successful variants
+  positional frame 54: 54 geometries, 702 samples, 424 successful variants
+  positional frame 55: 55 geometries, 715 samples, 432 successful variants
+  positional frame 56: 56 geometries, 728 samples, 440 successful variants
+  positional frame 57: 57 geometries, 741 samples, 448 successful variants
+  positional frame 58: 58 geometries, 754 samples, 456 successful variants
+  positional frame 59: 59 geometries, 767 samples, 464 successful variants
+  positional frame 60: 60 geometries, 780 samples, 472 successful variants
+  positional frame 61: 61 geometries, 793 samples, 480 successful variants
+  positional frame 62: 62 geometries, 806 samples, 488 successful variants
+  positional frame 63: 63 geometries, 819 samples, 496 successful variants
+  positional frame 64: 64 geometries, 832 samples, 504 successful variants
+  positional frame 65: 65 geometries, 845 samples, 512 successful variants
+  positional frame 66: 66 geometries, 858 samples, 520 successful variants
+  positional frame 67: 67 geometries, 871 samples, 527 successful variants
+  positional frame 68: 68 geometries, 884 samples, 535 successful variants
+  positional frame 69: 69 geometries, 897 samples, 542 successful variants
+  positional frame 70: 70 geometries, 910 samples, 549 successful variants
+  positional frame 71: 71 geometries, 923 samples, 557 successful variants
+  positional frame 72: 72 geometries, 936 samples, 564 successful variants
+  positional frame 73: 73 geometries, 949 samples, 572 successful variants
+  positional frame 74: 74 geometries, 962 samples, 580 successful variants
+  positional frame 75: 75 geometries, 975 samples, 587 successful variants
+  positional frame 76: 76 geometries, 988 samples, 594 successful variants
+  positional frame 77: 77 geometries, 1001 samples, 602 successful variants
+  positional frame 78: 78 geometries, 1014 samples, 610 successful variants
+  positional frame 79: 79 geometries, 1027 samples, 618 successful variants
+  positional frame 80: 80 geometries, 1040 samples, 626 successful variants
+  positional frame 81: 81 geometries, 1053 samples, 634 successful variants
+  positional frame 82: 82 geometries, 1066 samples, 642 successful variants
+  positional frame 83: 83 geometries, 1079 samples, 650 successful variants
+  positional frame 84: 84 geometries, 1092 samples, 658 successful variants
+  positional frame 85: 85 geometries, 1105 samples, 666 successful variants
+  positional frame 86: 86 geometries, 1118 samples, 674 successful variants
+  positional frame 87: 87 geometries, 1131 samples, 682 successful variants
+  positional frame 88: 88 geometries, 1144 samples, 690 successful variants
+  positional frame 89: 89 geometries, 1157 samples, 698 successful variants
+  positional frame 90: 90 geometries, 1170 samples, 706 successful variants
+  positional frame 91: 91 geometries, 1183 samples, 714 successful variants
+  positional frame 92: 92 geometries, 1196 samples, 722 successful variants
+  positional frame 93: 93 geometries, 1209 samples, 730 successful variants
+  positional frame 94: 94 geometries, 1222 samples, 738 successful variants
+  positional frame 95: 95 geometries, 1235 samples, 746 successful variants
+  positional frame 96: 96 geometries, 1248 samples, 754 successful variants
+  positional frame 97: 97 geometries, 1261 samples, 762 successful variants
+  positional frame 98: 98 geometries, 1274 samples, 770 successful variants
+  positional frame 99: 99 geometries, 1287 samples, 778 successful variants
+  positional frame 100: 100 geometries, 1300 samples, 786 successful variants
+  positional frame 101: 101 geometries, 1313 samples, 794 successful variants
+  positional frame 102: 102 geometries, 1326 samples, 802 successful variants
+  positional frame 103: 103 geometries, 1339 samples, 809 successful variants
+  positional frame 104: 104 geometries, 1352 samples, 817 successful variants
+  positional frame 105: 105 geometries, 1365 samples, 824 successful variants
+  positional frame 106: 106 geometries, 1378 samples, 831 successful variants
+  positional frame 107: 107 geometries, 1391 samples, 839 successful variants
+  positional frame 108: 108 geometries, 1404 samples, 846 successful variants
+  positional frame 109: 109 geometries, 1417 samples, 854 successful variants
+  positional frame 110: 110 geometries, 1430 samples, 862 successful variants
+  positional frame 111: 111 geometries, 1443 samples, 869 successful variants
+  positional frame 112: 112 geometries, 1456 samples, 876 successful variants
+  positional frame 113: 113 geometries, 1469 samples, 884 successful variants
+  positional frame 114: 114 geometries, 1482 samples, 892 successful variants
+  positional frame 115: 115 geometries, 1495 samples, 900 successful variants
+  positional frame 116: 116 geometries, 1508 samples, 908 successful variants
+  positional frame 117: 117 geometries, 1521 samples, 916 successful variants
+  positional frame 118: 118 geometries, 1534 samples, 924 successful variants
+  positional frame 119: 119 geometries, 1547 samples, 932 successful variants
+  positional frame 120: 120 geometries, 1560 samples, 940 successful variants
+wrote 1560 positional candidate rows (940 successful) from 120 geometries to /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/position-validation.bin
+
+=== Training positional Model ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/bin/python /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/train_candidate_net.py /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/position-training.bin /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlpackage --init /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlpackage.pt --epochs 200 --hidden 1024 --batch 64 --lr 0.0001 --weight-decay 0.0001 --seed 23789 --validation /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/position-validation.bin
+Torch version 2.14.1 has not been tested with coremltools. You may run into unexpected errors. Torch 2.7.0 is the most recent version that has been tested.
+/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/lib/python3.13/site-packages/torch/jit/_trace.py:1006: FutureWarning: `torch.jit.trace` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/lib/python3.13/site-packages/torch/jit/_trace.py:1145: FutureWarning: `torch.jit.trace_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+3120 candidate rows, 351 inputs, 60% chosen; mean target (0.50, 0.50)
+positional outcomes: 60% successful, 62% fouled, mean next-position value 0.341
+training on mps
+starting from /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlpackage.pt (1024 wide)
+18872902 weights
+  epoch   20  loss 0.5111  ranking   50%  target error  58.5 mm
+  epoch   40  loss 0.5082  ranking   49%  target error  57.0 mm
+  epoch   60  loss 0.5041  ranking   50%  target error  51.1 mm
+  epoch   80  loss 0.5035  ranking   50%  target error  48.9 mm
+  epoch  100  loss 0.5007  ranking   50%  target error  48.4 mm
+  epoch  120  loss 0.5005  ranking   52%  target error  47.5 mm
+  epoch  140  loss 0.4982  ranking   51%  target error  46.1 mm
+  epoch  160  loss 0.4974  ranking   51%  target error  45.1 mm
+  epoch  180  loss 0.4964  ranking   51%  target error  44.8 mm
+  epoch  200  loss 0.4960  ranking   51%  target error  44.7 mm
+keeping epoch 190 (target error 44.7 mm)
+trained in 1247.1 s
+held out: ranking 51%, target error 44.7 mm
+wrote /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlpackage.pt
+
+Converting PyTorch Frontend ==> MIL Ops:   0%|          | 0/218 [00:00<?, ? ops/s]
+Converting PyTorch Frontend ==> MIL Ops: 100%|█████████▉| 217/218 [00:00<00:00, 9124.18 ops/s]
+
+Running MIL frontend_pytorch pipeline:   0%|          | 0/5 [00:00<?, ? passes/s]
+Running MIL frontend_pytorch pipeline: 100%|██████████| 5/5 [00:00<00:00, 721.19 passes/s]
+
+Running MIL default pipeline:   0%|          | 0/95 [00:00<?, ? passes/s]
+Running MIL default pipeline:  59%|█████▉    | 56/95 [00:00<00:00, 523.31 passes/s]
+Running MIL default pipeline: 100%|██████████| 95/95 [00:00<00:00, 204.78 passes/s]
+
+Running MIL backend_mlprogram pipeline:   0%|          | 0/12 [00:00<?, ? passes/s]
+Running MIL backend_mlprogram pipeline: 100%|██████████| 12/12 [00:00<00:00, 919.47 passes/s]
+wrote /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlpackage
+
+=== Training positional residual Shooter ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/bin/python /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/train_shooter_net.py /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/position-training.bin /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Shooter.mlpackage --init /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Shooter.mlpackage.pt --epochs 200 --hidden 512 --batch 64 --lr 0.0001 --weight-decay 0.0001 --seed 23789 --validation /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/position-validation.bin
+Torch version 2.14.1 has not been tested with coremltools. You may run into unexpected errors. Torch 2.7.0 is the most recent version that has been tested.
+/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/lib/python3.13/site-packages/torch/jit/_trace.py:1006: FutureWarning: `torch.jit.trace` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/lib/python3.13/site-packages/torch/jit/_trace.py:1145: FutureWarning: `torch.jit.trace_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+3120 candidate rows (1882 teacher-chosen), 353 inputs; turn median 0.11°
+positional outcomes: 60% successful, 62% fouled, mean next-position value 0.341
+training on mps; 577802 weights
+  epoch   20  loss 0.27066  aim  0.11°
+  epoch   40  loss 0.22789  aim  0.11°
+  epoch   60  loss 0.21424  aim  0.10°
+  epoch   80  loss 0.21157  aim  0.11°
+  epoch  100  loss 0.20526  aim  0.10°
+  epoch  120  loss 0.20186  aim  0.10°
+  epoch  140  loss 0.20104  aim  0.10°
+  epoch  160  loss 0.19983  aim  0.10°
+  epoch  180  loss 0.19862  aim  0.10°
+  epoch  200  loss 0.19833  aim  0.10°
+trained in 109.8 s; kept aim error 0.10°
+
+Converting PyTorch Frontend ==> MIL Ops:   0%|          | 0/237 [00:00<?, ? ops/s]
+Converting PyTorch Frontend ==> MIL Ops: 100%|█████████▉| 236/237 [00:00<00:00, 10740.97 ops/s]
+
+Running MIL frontend_pytorch pipeline:   0%|          | 0/5 [00:00<?, ? passes/s]
+Running MIL frontend_pytorch pipeline: 100%|██████████| 5/5 [00:00<00:00, 862.64 passes/s]
+
+Running MIL default pipeline:   0%|          | 0/95 [00:00<?, ? passes/s]
+Running MIL default pipeline:  62%|██████▏   | 59/95 [00:00<00:00, 511.02 passes/s]
+Running MIL default pipeline: 100%|██████████| 95/95 [00:00<00:00, 539.16 passes/s]
+
+Running MIL backend_mlprogram pipeline:   0%|          | 0/12 [00:00<?, ? passes/s]
+Running MIL backend_mlprogram pipeline: 100%|██████████| 12/12 [00:00<00:00, 1082.08 passes/s]
+wrote /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Shooter.mlpackage
+
+=== Compiling positional Model ===
+$ xcrun coremlcompiler compile /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlpackage /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02
+/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlmodelc/coremldata.bin
+
+=== Compiling positional Shooter ===
+$ xcrun coremlcompiler compile /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Shooter.mlpackage /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02
+/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Shooter.mlmodelc/coremldata.bin
+
+=== Positional test frame ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/build/Snooker.app/Contents/MacOS/Snooker --ai-play 1 --allow-trouble --exact --decider /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Decider.mlmodelc --candidate-policy /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Model.mlmodelc --shooter /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-spin-v3-02/Shooter.mlmodelc
+the model: 210 on nothing, 155 on the CPU; 155 can run on the CPU, 154 can run on the Neural Engine
+the model: 114 on nothing, 69 on the Neural Engine, 1 on the CPU; 70 can run on the CPU, 69 can run on the Neural Engine
+the model: 100 on nothing, 65 on the CPU; 65 can run on the CPU, 64 can run on the Neural Engine
+
+——— frame 1 ———
+      Computer A: the network's decision — placeCueBall(SnookerCore.Vec2(x: 669.1875, y: 777.875)) [3.0 ms neural]
+   1. Computer A: the network's shot through the Shooter — escape, -1.2° power 0.36 side -0.01 vertical -0.15 [35.7 ms neural]   ⚠️ foul: cue ball failed to contact a ball on and a miss   0–4
+      Computer B: the network's decision — playFromHere [0.4 ms neural]
+   2. Computer B: the network's shot through the Shooter — escape, 3.3° power 0.36 side -0.03 vertical -0.11 [28.5 ms neural]   0–4
+   3. Computer A: the network's shot through the Shooter — safety off red 11, 143.6° power 0.34 side +0.03 vertical +0.19 [15.1 ms neural]   0–4
+   4. Computer B: the network's shot through the Shooter — pot red 15 into bottomRight (cut 59°), -6.1° power 0.43 side +0.15 vertical +0.34 [14.2 ms neural]   0–4
+   5. Computer A: the network's shot through the Shooter — safety off red 10, -28.7° power 0.36 side +0.13 vertical +0.32 [11.0 ms neural]   ➜ 1 potted   1–4  (break 1)
+      Computer A: the network's decision — nominateColour(SnookerCore.BallColor.blue) [0.7 ms neural]
+   6. Computer A: the network's shot through the Shooter — pot Blue into topMiddle (cut 64°), 153.4° power 0.43 side +0.14 vertical +0.29 [7.7 ms neural]   1–4
+   7. Computer B: the network's shot through the Shooter — safety off red 4, 2.5° power 0.35 side +0.12 vertical +0.30 [6.2 ms neural]   1–4
+   8. Computer A: the network's shot through the Shooter — safety off red 8, 130.2° power 0.32 side -0.03 vertical -0.00 [18.2 ms neural]   1–4
+   9. Computer B: the network's shot through the Shooter — safety off red 2, -2.4° power 0.35 side +0.11 vertical +0.29 [5.7 ms neural]   1–4
+  10. Computer A: the network's shot through the Shooter — pot red 1 into bottomLeft (cut 56°), 141.3° power 0.48 side +0.12 vertical +0.35 [20.0 ms neural]   1–4
+  11. Computer B: the network's shot through the Shooter — pot red 1 into bottomRight (cut 3°), -30.6° power 0.24 side +0.12 vertical +0.35 [18.1 ms neural]   1–4
+  12. Computer A: the network's shot through the Shooter — pot red 1 into bottomRight (cut 3°), -36.6° power 0.17 side +0.08 vertical +0.32 [15.8 ms neural]   ➜ 1 potted   2–4  (break 1)
+      Computer A: the network's decision — nominateColour(SnookerCore.BallColor.pink) [0.4 ms neural]
+  13. Computer A: the network's shot through the Shooter — escape, 141.7° power 0.35 side -0.03 vertical -0.25 [10.1 ms neural]   ⚠️ foul: cue ball failed to contact a ball on and a miss   2–10
+      Computer B: the network's decision — replaceTheBalls [0.4 ms neural]
+  14. Computer A: the network's shot through the Shooter — escape, 141.7° power 0.35 side -0.03 vertical -0.25 [9.2 ms neural]   ⚠️ foul: cue ball failed to contact a ball on and a miss   2–16
+      Computer B: the network's decision — replaceTheBalls [0.6 ms neural]
+  15. Computer A: the network's shot through the Shooter — escape, 141.7° power 0.35 side -0.03 vertical -0.25 [9.9 ms neural]   ⚠️ foul: cue ball failed to contact a ball on and a miss   2–22
+      frame to Computer B 2–22
+
+frames              1  (0 unfinished)
+strokes             15
+pots                2  (13% of strokes)
+fouls               4  (26.7 per 100 strokes)
+misses called       4
+points scored       2 – 22 over the run
+points a frame      12.0 a player
+highest breaks      1 and 0
+frames won          0 – 1
+shots played out    0  (0 a decision)
+wall clock          0.8 s  (53 ms a decision)
+total wall clock    0.8 s
+
+Version v044-position-spin-v3-02 saved — deploy it from the Versions panel.
+
+*** Done ***

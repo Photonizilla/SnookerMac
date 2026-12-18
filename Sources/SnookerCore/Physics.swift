@@ -95,8 +95,27 @@ public final class PhysicsWorld {
     public static let rollingResistance = 0.010
     /// Ball-to-ball restitution.
     public static let ballRestitution = 0.95
-    /// Ball-to-ball friction (produces throw).
-    public static let ballFriction = 0.06
+    /// Ball-to-ball friction (produces throw). It is not constant: the measured coefficient falls from
+    /// `0.117951` as the contacting surfaces' relative tangential speed rises towards a limiting
+    /// `0.009951`. See `ballFriction(relativeTangentialSpeed:)`.
+    public static let minimumBallFriction = 0.009951
+    /// The additional low-speed ball-to-ball friction.
+    public static let ballFrictionAtZeroSpeed = 0.108
+    /// How quickly ball-to-ball friction falls with tangential speed, per metre per second.
+    public static let ballFrictionDecay = 1.088
+
+    /// Ball-to-ball friction coefficient for the magnitude of the relative velocity of the two
+    /// contacting surface points, projected on to the contact's tangent plane.
+    ///
+    /// This is Dr. Dave Alciatore's TP A-14 fit, with speed in **metres per second**:
+    ///
+    ///     μ = 0.009951 + 0.108 exp(-1.088 v_r)
+    ///
+    /// The simulation stores speed in millimetres per second, so callers convert before evaluating it.
+    public static func ballFriction(relativeTangentialSpeed speed: Double) -> Double {
+        minimumBallFriction
+            + ballFrictionAtZeroSpeed * exp(-ballFrictionDecay * max(0, abs(speed)))
+    }
     /// Cushion restitution: how much of a ball's speed the rubber gives back, along the face normal.
     ///
     /// It is the figure along the cushion's own normal, which leans down as well as in where the ball
@@ -668,11 +687,12 @@ public final class PhysicsWorld {
     private var jumpedOver: Set<Int> = []
 
     private let cushions: [Cushion]
-    /// The rounded ends of the cushions, with the two things the collision needs beyond the circle:
-    /// **where the round runs out into the pocket's throat** (`atTheThroat`, as a direction from the
-    /// jaw's own axis) and whether this jaw stands at a **corner**, whose throat is a wall of its own.
+    /// The rounded ends of the cushions. Each is only the arc the table actually draws: from the
+    /// cushion face to where that round meets the throat or the hole. The stored start angle and signed
+    /// sweep let the collision reject the circle's unused back half and meet the neighbouring cushion
+    /// or throat at the same tangent point instead of overlapping or leaving a gap.
     private let jawTips: [(centre: Vec2, radius: Double, side: CushionSide,
-                           atTheThroat: Vec2, hasAThroat: Bool)]
+                           arcStart: Double, arcSweep: Double)]
     /// The straight sides of a **corner** pocket's throat: from where each jaw's round leaves off, down
     /// the cut to the hole, as the walls a ball meets once it is past the round.
     private let throats: [(a: Vec2, b: Vec2, inward: Vec2)]
@@ -771,29 +791,31 @@ public final class PhysicsWorld {
     /// pocket: it is tangent to the cushion's face and to the throat, so a ball running along the
     /// cushion leaves the cushion where the round begins and grazes round the jaw.
     private static func makeJawTips() -> [(centre: Vec2, radius: Double, side: CushionSide,
-                                            atTheThroat: Vec2, hasAThroat: Bool)] {
+                                            arcStart: Double, arcSweep: Double)] {
         PocketID.allCases.flatMap { pocket in
             let cut = pocket.cut
-            return [cut.jaws.0, cut.jaws.1].map {
-                (centre: $0.centre, radius: $0.radius, side: PhysicsWorld.side(of: $0.tip),
-                 atTheThroat: $0.atTheThroat - $0.centre, hasAThroat: pocket.isCorner)
+            return [cut.jaws.0, cut.jaws.1].map { jaw in
+                let start = jaw.atTheFace - jaw.centre
+                let end = cut.meeting(of: jaw) - jaw.centre
+                let startAngle = atan2(start.y, start.x)
+                let endAngle = atan2(end.y, end.x)
+                let sweep = atan2(sin(endAngle - startAngle), cos(endAngle - startAngle))
+                return (centre: jaw.centre, radius: jaw.radius, side: PhysicsWorld.side(of: jaw.tip),
+                        arcStart: startAngle, arcSweep: sweep)
             }
         }
     }
 
-    /// The straight sides of every **corner** pocket's throat, as the walls the balls meet.
-    ///
-    /// A corner takes the ball off two cushions at once and at any angle across a quarter of the
-    /// table, so a ball very often comes into its mouth *along* the throat rather than across it: the
-    /// contact it makes is on the last of the jaw's round, where the round is meeting the throat, and
-    /// a ball met there by rubber is thrown back across the mouth and out. Past that line the surface
-    /// is the pocket's own facing, and the throat is what a ball is played on back there — see
-    /// `bounceOffThroat`. The middle pockets have the same cut, but a ball crosses their throats
-    /// squarely and meets the hole before the facing has anything to say, so they are left as they are.
+    /// The straight sides of every pocket throat whose jaw round survives all the way to it. At a
+    /// corner that is both jaws; at a middle pocket the much wider hole meets the round first, so there
+    /// is no straight facing above the cloth to collide with. Each segment starts at the same tangent
+    /// point where its jaw's arc ends and stops where the hole cuts it away.
     private static func makeThroats() -> [(a: Vec2, b: Vec2, inward: Vec2)] {
-        PocketID.allCases.filter(\.isCorner).flatMap { pocket -> [(a: Vec2, b: Vec2, inward: Vec2)] in
+        PocketID.allCases.flatMap { pocket -> [(a: Vec2, b: Vec2, inward: Vec2)] in
             let cut = pocket.cut
-            return [cut.jaws.0, cut.jaws.1].map { jaw in
+            return [cut.jaws.0, cut.jaws.1].compactMap { jaw in
+                // Once the hole has cut the round short there is no straight throat left to hit.
+                guard cut.meeting(of: jaw).distance(to: jaw.atTheThroat) < 1e-6 else { return nil }
                 // Along the throat, from where the round leaves off to the point level with the hole.
                 let a = jaw.atTheThroat
                 let toTheHole = (cut.holeCentre - a).dot(cut.axis)
@@ -1099,16 +1121,18 @@ public final class PhysicsWorld {
     }
 
     /// Where the cue's own line lies at a pose: the point on the ball's face the tip strikes, and the
-    /// unit vector the stick runs back along from there.
+    /// unit vector the stick runs back along from there. `gap` moves the tip back from that contact
+    /// **along the same line**, which is how the rest pose and every draw and follow-through step move.
     ///
     /// The line runs **through the tip's contact**, not through the middle of the ball. A tip struck up
     /// the face or out at the side meets the ball there, and the stick behind it is carried up or over
-    /// with it — which is the whole of "the cue moves when spin is added", and it is the same
-    /// construction `applyCueStrike` uses, so what the stick is judged against is the line the ball
-    /// will be struck along. The one place it pays more than it costs: a tip struck up the ball lifts
-    /// the line of the stick, so a topped ball can be struck where a level one has no room.
+    /// with it — which is the whole of "the cue moves when spin is added". The contact point and this
+    /// leaning axis are the pose the cue is drawn, fitted and carried along. The one place it pays more
+    /// than it costs: a tip struck up the ball lifts the line of the stick, so a topped ball can be
+    /// struck where a level one has no room.
     public static func cueLine(ballCentre: Vec3, yaw: Double, elevation: Double,
-                               side: Double, vertical: Double) -> (tip: Vec3, axis: Vec3) {
+                               side: Double, vertical: Double,
+                               gap: Double = 0) -> (tip: Vec3, axis: Vec3) {
         let r = Table.ballRadius
         let lift = cueLean(at: elevation)
         let s = max(-maximumTipOffset, min(maximumTipOffset, side)) * r
@@ -1117,10 +1141,24 @@ public final class PhysicsWorld {
         // The striker's left, as `applyCueStrike` has it: side spin sends the contact across to the
         // right, which is the other way.
         let across = Vec3(-dir.y, dir.x, 0)
-        let tip = Vec3(ballCentre.x, ballCentre.y, ballCentre.z)
-            + Vec3(dir.x * sin(lift), dir.y * sin(lift), cos(lift)) * h
-            - across * s
-        return (tip, Vec3(dir.x * cos(lift), dir.y * cos(lift), -sin(lift)))
+        let upTheFace = Vec3(dir.x * sin(lift), dir.y * sin(lift), cos(lift))
+        let contactOffset = upTheFace * h - across * s
+        let forward = max(0, r * r - contactOffset.dot(contactOffset)).squareRoot()
+        let contact = Vec3(ballCentre.x, ballCentre.y, ballCentre.z)
+            + contactOffset
+            - Vec3(dir.x * cos(lift), dir.y * cos(lift), -sin(lift)) * forward
+
+        // The tip is off the middle, so a cue held with its butt in the player's hand leans in towards
+        // that point. A cue length of offset is the lean that puts the butt on the line of aim. The
+        // contact and this axis are one pose; the gap is measured back along this axis and nowhere else.
+        let lean = atan2(s, Table.cueLength)
+        let tilt = atan2(h, Table.cueLength)
+        let cueYaw = yaw - lean
+        let cuePitch = tilt - lift
+        let axis = Vec3(cos(cueYaw) * cos(cuePitch),
+                        sin(cueYaw) * cos(cuePitch),
+                        sin(cuePitch))
+        return (contact - axis * gap, axis)
     }
 
     /// Whether the cue can be laid at the ball and played at this pose — the stick being a stick: its
@@ -1135,13 +1173,18 @@ public final class PhysicsWorld {
     /// still have nowhere to go as it comes back, and it is the coming back that has to be clear.
     ///
     /// The cue is judged as the tapered lengths of `Table.cueGirth`, so the thin tip is not made to keep
-    /// the butt's distance and the fat butt is not allowed the tip's. Balls are checked as the capsules
-    /// they are, exactly. The surround is walked a step at a time (`cueStep`), because its face leans,
-    /// its nose overhangs and the stick's own thickness changes as it goes: the samples are close
-    /// enough together that the spheres of the step overlap, which is what makes walking it the same as
-    /// covering it.
+    /// the butt's distance and the fat butt is not allowed the tip's. `clearance` is a radial air gap kept
+    /// around every length of the swept cue, which lets automatic cue settling find a pose that will not
+    /// graze an obstacle as the thicker shaft follows the thin tip through the action. Balls are checked
+    /// as the capsules they are, exactly. The surround is walked a step at a time (`cueStep`), because
+    /// its face leans, its nose overhangs and the stick's own thickness changes as it goes: the samples
+    /// are close enough together that the spheres of the step overlap, which is what makes walking it
+    /// the same as covering it.
+    public static let fittingClearance: Double = 3.0
+
     public func cueFits(cueBallID: Int, yaw: Double, elevation: Double, side: Double = 0,
-                        vertical: Double = 0, draw: Double = 0) -> Bool {
+                        vertical: Double = 0, draw: Double = 0,
+                        clearance: Double = 0) -> Bool {
         guard let cueBall = ball(id: cueBallID) else { return true }
         let (tip, axis) = PhysicsWorld.cueLine(
             ballCentre: Vec3(cueBall.position.x, cueBall.position.y, cueBall.height),
@@ -1162,7 +1205,7 @@ public final class PhysicsWorld {
                 let near = tip - axis * girth.front
                 let far = tip - axis * girth.back
                 if PhysicsWorld.distance(from: centre, toTheSegment: near, far)
-                    < Table.ballRadius + girth.radius { return false }
+                    < Table.ballRadius + girth.radius + clearance { return false }
             }
         }
 
@@ -1176,7 +1219,7 @@ public final class PhysicsWorld {
             var along = girth.front
             while true {
                 let point = tip - axis * along
-                for wall in walls where wall.distanceToTheWood(point) < girth.radius {
+                for wall in walls where wall.distanceToTheWood(point) < girth.radius + clearance {
                     return false
                 }
                 if along >= girth.back { break }
@@ -1719,7 +1762,7 @@ public final class PhysicsWorld {
             }
             for jaw in jawTips {
                 bounceOffJaw(index: i, centre: jaw.centre, radius: jaw.radius, side: jaw.side,
-                             atTheThroat: jaw.atTheThroat, hasAThroat: jaw.hasAThroat)
+                             arcStart: jaw.arcStart, arcSweep: jaw.arcSweep)
             }
             for throat in throats {
                 bounceOffThroat(index: i, a: throat.a, b: throat.b, inward: throat.inward)
@@ -1810,25 +1853,33 @@ public final class PhysicsWorld {
         bounceOffFace(index: i, out: distance, n: n, side: side)
     }
 
-    /// Bounces a ball off the round at the end of a cushion — a jaw.
+    /// Bounces a ball off the visible round at the end of a cushion — a jaw.
     ///
     /// A jaw is not a different thing from a cushion: it is the same rubber, cut off where the pocket
     /// begins, and the section `Table3D` sweeps along the run is swept round the jaw's own round of
     /// `Table.jawRadius` as well. So the ball meets the jaw's nose above its own equator exactly as it
     /// meets a run's, and the whole collision below is shared: the out distance is how far the ball's
     /// centre stands out from the round, which is its distance from the jaw's axis less the jaw's own
-    /// radius, and the normal is the line out from that axis.
+    /// radius, and the normal is the line out from that axis. Only the arc joining the cushion face to
+    /// the throat or hole is solid: the rest of that circle belongs to the rail or to empty pocket.
     private func bounceOffJaw(index i: Int, centre: Vec2, radius: Double, side: CushionSide,
-                             atTheThroat: Vec2, hasAThroat: Bool) {
+                             arcStart: Double, arcSweep: Double) {
         let delta = balls[i].position - centre
         let distance = delta.length
-        guard distance > 1e-9 else { return }
+        guard distance > 1e-9, distance < radius + Table.ballRadius else { return }
         let n = delta / distance
-        // Where the round has run out into the throat the rubber has run out too: past that line the
-        // ball is meeting the pocket's own facing, which is a dead thing. It is handed over to the
-        // throat wall rather than answered here — a ball arriving along the throat makes its contact
-        // exactly on that line, and answered by rubber it is thrown back across the mouth and out.
-        if hasAThroat, n.dot(atTheThroat) > 0 { return }
+        // A jaw is an arc, not a complete circle. The cushion owns the side before its first point
+        // and the throat — or the open hole where there is no straight throat left — owns the side
+        // after its last. Rejecting the rest of the circle stops an invisible back face from knocking
+        // balls back out of a pocket, while retaining the exact rounded face between the two joints.
+        let angle = atan2(n.y, n.x)
+        let fromStart = atan2(sin(angle - arcStart), cos(angle - arcStart))
+        let tolerance = 1e-9
+        if arcSweep >= 0 {
+            guard fromStart >= -tolerance, fromStart <= arcSweep + tolerance else { return }
+        } else {
+            guard fromStart <= tolerance, fromStart >= arcSweep - tolerance else { return }
+        }
         bounceOffFace(index: i, out: distance - radius, n: n, side: side)
     }
 
@@ -1848,7 +1899,15 @@ public final class PhysicsWorld {
     /// not been in contact with a cushion.
     private func bounceOffThroat(index i: Int, a: Vec2, b: Vec2, inward: Vec2) {
         let ball = balls[i]
-        let closest = PhysicsWorld.nearestPoint(ball.position, from: a, to: b)
+        let ab = b - a
+        let lengthSquared = ab.lengthSquared
+        guard lengthSquared > 1e-12 else { return }
+        let along = (ball.position - a).dot(ab) / lengthSquared
+        // The facing is a finite segment, not a capsule. Its first point is the jaw's tangent point,
+        // which the jaw arc already covers; its last point is cut away by the hole, beyond which the
+        // pocket well takes over. A rounded cap here would create a phantom bounce inside the hole.
+        guard along >= 0, along <= 1 else { return }
+        let closest = a + ab * along
         let away = ball.position - closest
         let distance = away.length
         // Out of the facing, the short way — along the line out from the nearest point of it, or along
@@ -2096,10 +2155,15 @@ public final class PhysicsWorld {
                 // The impulse that takes the slip away at the touch on two equal spheres is a **seventh**
                 // of it — the two balls' own changes are `2 · J`, and the spin the impulse gives them
                 // carries `5 · J` back to the contact point — and it is capped at what friction can
-                // supply over the normal impulse. The cap is what a real throw is limited by: the
-                // object ball is sent off at no more than `atan(ballFriction)` of the line of centres.
+                // supply over the normal impulse. The coefficient is only a cap: the impulse required to
+                // stop the slip is zero when there is no tangential slip. That cap depends on the
+                // magnitude of the tangential slip itself (TP A-14): slow contacts grip more and throw
+                // more, while fast slipping contacts fall towards the lower limiting coefficient.
+                let tangentialSpeedInMetresPerSecond = slip.length / 1000
+                let frictionCoefficient = Self.ballFriction(
+                    relativeTangentialSpeed: tangentialSpeedInMetresPerSecond)
                 let speed = slip.length / 7
-                let impulse = slip.normalized * -min(speed, Self.ballFriction * jn)
+                let impulse = slip.normalized * -min(speed, frictionCoefficient * jn)
                 a.velocity += Vec2(impulse.x, impulse.y)
                 a.verticalVelocity += impulse.z
                 b.velocity -= Vec2(impulse.x, impulse.y)

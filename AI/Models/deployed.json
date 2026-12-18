@@ -1,5 +1,6 @@
 {
-  "candidate": "v003-candidate-01",
-  "decider": "v001-exact-03",
-  "at": "2026-10-19 23:29"
+  "candidate": "v042-shooter-drill-ppo-v3-01",
+  "shooter": "v042-shooter-drill-ppo-v3-01",
+  "decider": "v042-shooter-drill-ppo-v3-01",
+  "at": "2026-11-08 14:03"
 }

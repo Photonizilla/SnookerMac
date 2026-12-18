@@ -1,0 +1,30 @@
+
+=== Playing version against version ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/build/Snooker.app/Contents/MacOS/Snooker --ai-match-versions /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v013-exact-01 /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v009-exact-01-ga-accuracy --frames 19 --reds 10 --seed 1 --selfplay-error 0.0 --report /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/version-match-01/version-match.json
+A: v013-exact-01
+B: v009-exact-01-ga-accuracy
+aim fluctuation: σ 0.000° on every shot
+  frame 1: 29–28, A, breaks 1 and 1
+  frame 2: 274–307, B, breaks 1 and 1
+  frame 3: 8–30, B, breaks 0 and 0
+  frame 4: 29–28, A, breaks 1 and 1
+  frame 5: 111–132, B, breaks 1 and 1
+  frame 6: 2112–29, unfinished, breaks 2 and 0
+  frame 7: 29–28, A, breaks 1 and 1
+  frame 8: 86–1468, unfinished, breaks 1 and 1
+  frame 9: 8–30, B, breaks 0 and 0
+  frame 10: 29–28, A, breaks 1 and 1
+  frame 11: 206–170, A, breaks 1 and 7
+  frame 12: 2112–29, unfinished, breaks 2 and 0
+  frame 13: 29–28, A, breaks 1 and 1
+  frame 14: 119–188, unfinished, breaks 1 and 1
+  frame 15: 8–30, B, breaks 0 and 0
+  frame 16: 29–28, A, breaks 1 and 1
+  frame 17: 318–275, A, breaks 8 and 2
+  frame 18: 2112–29, unfinished, breaks 2 and 0
+  frame 19: 29–28, A, breaks 1 and 1
+versions won  A 9–5 B
+highest break A 8, B 7
+wrote /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/version-match-01/version-match.json
+
+*** Done ***

@@ -38,9 +38,10 @@ stroke scored, whether it fouled, whether it kept the table, and whether its pla
 angle is a pair so the wrap at ±180° is not a cliff. The outcomes are not used by the supervised loss yet;
 they are there for the self-play weighting that comes next.
 
-**A self-play round is played with σ = 0.03° of aim error on every shot** (`ComputerOpponent.selfPlayAimError`),
-whatever difficulty the teacher is — including Exact. A network trained only on shots played without a miss
-learns a world without misses; the fluctuation makes the states it visits the states of a fallible player.
+**A self-play round is played with σ = 0.03° of aim error on every shot by default**, whatever difficulty
+the teacher is — including Exact. `--selfplay-error` (and the studio’s **Self-play aim σ**) changes it; 0
+is the exact cue, and a larger value makes the states a fallible player visits. A network trained only on
+shots played without a miss learns a world without misses.
 The teacher's labels in a DAgger round stay clean, and a win-weighted round records the shots the fallible
 player actually took.
 
@@ -90,13 +91,11 @@ The next architecture should give the network the geometry the player already co
 
 ## The pure player: every decision from the network
 
-`--decider <model>` installs a player with **no geometry and no search**. It is given
-`PolicySituation` — the 152 `PositionFeatures` plus the rules' own masks: 12 possible actions, the 6
-colours, the 6 free-ball nominations and the 64 placement cells — and answers with 88 numbers: the twelve
-action logits, the six stroke labels, the sixty-four placement logits and the six colour logits. The masks
-are applied to the logits, so the action that comes out is one the rules allow; the choice is the
-network's. The administrative decisions are network heads too: place the cue ball, nominate a colour, take
-or decline a free ball, play from here, ask the offender, replace the balls, claim the frame, re-rack.
+`--decider <model>` installs a player with **no search for its own actions**. It is given
+`PolicySituation` — 152 `PositionFeatures`, the rules' own masks and a 160-value roster of the last eight
+decisions — and answers with 88 numbers: the twelve action logits, six stroke labels, sixty-four placement
+logits and six colour logits. A small explicit recurrent planner summarizes the history before those
+heads. The masks are applied to the logits, so the action that comes out is one the rules allow.
 
 ```sh
 Snooker --ai-export-all AI/Models/all.bin --frames 12 --hard --reds 10
@@ -131,16 +130,23 @@ from 0.03°. The next data change is to seed in-hand states from random layouts 
 that the placement and free-ball heads get hundreds of examples rather than eleven; the shot needs the
 candidate-conditioned or spatial policy described above.
 
-## The candidate-conditioned shot
+## The candidate-conditioned Shooter model
 
 An **absolute** stroke from a flat vector asks the network to rediscover the ghost ball and to average
-several correct shots into one wrong one. The candidate-conditioned policy gives it a frame of reference:
-the geometry proposes the shots that are on — as **inputs**, never as decisions — and the network reads
-the position plus one candidate's numbers, scores it and gives the stroke.
+several correct shots into one wrong one. The candidate-conditioned model gives it a frame of reference:
+the geometry proposes the shots that are on — as **inputs**, never as decisions — and the model reads the
+position plus one candidate's numbers, scores it and gives the cue ball's desired resting point.
 
-Each row is 191 numbers: the 152 position features, the candidate's aim, power, spins, lift and ease, its
-intent, cut, pocket and ball. The model answers with a **score** and six stroke numbers. At play every
-candidate is scored, the highest wins, and its stroke is what is played.
+Each row is 351 numbers: 152 position features, an eight-decision history window of 160 values, and the
+candidate's aim, power, spins, lift, ease, intent, cut, pocket and ball. Model uses set attention over
+ball, pocket, history and candidate tokens. It answers with a **score** and cue-ball target aligned by an
+internal 8×8 target heatmap, plus a training-only next-position value. At play every candidate is scored;
+the highest wins and its geometry and target go to the **Shooter**.
+
+The Shooter is a third neural network. It reads the position, history, chosen geometry and Model's target,
+then predicts bounded residual corrections to the candidate's aim, power, side spin, vertical spin and cue
+elevation. Training-only heads predict the cue-ball trajectory, pot probability and foul probability.
+Position training enumerates power, follow, draw and side-spin variants through the physics engine.
 
 ```sh
 Snooker --ai-export-candidates AI/Models/candidates.bin --frames 10 --hard --aim-sweep
@@ -169,25 +175,26 @@ spin and lift heads are — and the tally records **0 shots played out**: the ge
 decided.
 
 The two models compose: `--decider` makes every administrative decision, and `--candidate-policy` supplies
-the stroke whenever that decision is "shoot". That is the pure player with the better shot representation,
-and neither the action nor the stroke comes from the search.
+the chosen geometry and cue-ball target whenever that decision is "shoot". The learned Shooter supplies
+the executable stroke. All three parts of the playing decision are network outputs.
 
 ## Population evolution
 
-`AI/evolve_decider.py` is a genetic algorithm over the neural player. A genome is the complete `Decider`
-weights plus, when the base version has them, the candidate-conditioned stroke weights. It keeps a
-population, measures every individual by playing frames, keeps the elite, and breeds the rest with
-neuron-wise crossover and per-tensor Gaussian mutation. Both halves are mutated and crossed together, so
-the search covers the decisions (shot, colour, placement, free ball, the answers after a foul) and the
-stroke that executes them. A base with no stroke runs decider-only and plays through the decider's own
-six-number shot head.
+`AI/evolve_stack.py` is the genetic algorithm over the three-network player. A genome is the complete
+`Decider`, `Model` and `Shooter` weights. Win- and break-selected modes mutate and cross all three
+together. Accuracy mode keeps Decider and Model fixed and evolves Shooter alone against proposed geometry
+and cue-ball target drills.
 
-The studio exposes two modes:
+The studio exposes three modes:
 
 * **win-selected** — each individual plays the current champion and distinct peers on the same seeds;
   fitness is frames won minus lost, then wins, fewer unfinished frames, points difference.
 * **break-selected** — each individual plays self-play frames on the same seeds; fitness is the highest
   break, then the second-highest, then finished frames, then total points.
+* **accuracy** — Shooter alone is evolved against fixed geometry-and-cue-ball-target drills, with a
+  separately generated and independently seeded validation set. Fitness is designated-ball pot rate
+  first, cue-ball target distance second, then first-contact rate, foul rate and cue-ball in-offs.
+  Patience stops a plateau.
 
 The engine writes a JSON report per measurement (`--report`), so the loop never parses a log. A match with
 a report returns success even when the individual loses. A frame that hits the 900-decision cap is

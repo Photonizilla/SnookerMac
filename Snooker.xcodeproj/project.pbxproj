@@ -72,6 +72,24 @@
 		};
 /* End PBXCopyFilesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		1A2B3C4D5E6F0000000000E8 /* Copy learned models */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Copy learned models";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nSRC=\"$SRCROOT/AI/Models\"\nDEST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\necho \"Copying learned models from $SRC to $DEST\"\nmkdir -p \"$DEST\"\nfor model in \"$SRC\"/*.mlmodelc; do\n    [ -e \"$model\" ] || continue\n    name=$(basename \"$model\")\n    rm -rf \"$DEST/$name\"\n    cp -R \"$model\" \"$DEST/\"\ndone\nif [ -f \"$SRC/deployed.json\" ]; then\n    cp \"$SRC/deployed.json\" \"$DEST/deployed.json\"\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXFileReference section */
 		1A2B3C4D5E6F000000000010 /* Vec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vec.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F000000000011 /* Table.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Table.swift; sourceTree = "<group>"; };
@@ -238,6 +256,7 @@
 				1A2B3C4D5E6F0000000000A1 /* Sources */,
 				1A2B3C4D5E6F0000000000B1 /* Frameworks */,
 				1A2B3C4D5E6F0000000000C0 /* Resources */,
+				1A2B3C4D5E6F0000000000E8 /* Copy learned models */,
 				1A2B3C4D5E6F0000000000D0 /* Embed Frameworks */,
 			);
 			buildRules = (
@@ -547,6 +566,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Snooker;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports-games";
@@ -572,6 +592,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEAD_CODE_STRIPPING = YES;
 				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Snooker;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.sports-games";

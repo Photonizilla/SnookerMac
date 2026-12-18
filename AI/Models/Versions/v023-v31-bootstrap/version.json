@@ -1,0 +1,27 @@
+{
+  "session": "v31-bootstrap",
+  "parent": "scratch",
+  "created": "2026-10-31 00:36",
+  "task": "full_exact",
+  "architecture": "relational-position-v3.1",
+  "teacher": "exact",
+  "frames": 1,
+  "epochs": 5,
+  "hiddenWidths": {
+    "decider": 512,
+    "model": 1024,
+    "shooter": 512
+  },
+  "seed": 111,
+  "models": [
+    "Decider.mlmodelc",
+    "Decider.mlpackage",
+    "Decider.mlpackage.pt",
+    "Model.mlmodelc",
+    "Model.mlpackage",
+    "Model.mlpackage.pt",
+    "Shooter.mlmodelc",
+    "Shooter.mlpackage",
+    "Shooter.mlpackage.pt"
+  ]
+}

@@ -1,15 +1,15 @@
 [
   {
     "metadataOutputVersion" : "3.0",
-    "shortDescription" : "Every decision a player makes from PositionFeatures and the rules' masks: action logits, stroke, placement logits, colour logits",
+    "shortDescription" : "A score for this proposed shot and the desired final cue-ball X\/Y",
     "outputSchema" : [
       {
         "hasShapeFlexibility" : "0",
         "isOptional" : "0",
         "dataType" : "Float16",
-        "formattedType" : "MultiArray (Float16 1 × 88)",
+        "formattedType" : "MultiArray (Float16 1 × 3)",
         "shortDescription" : "",
-        "shape" : "[1, 88]",
+        "shape" : "[1, 3]",
         "name" : "decision",
         "type" : "MultiArray"
       }
@@ -22,15 +22,20 @@
     "mlProgramOperationTypeHistogram" : {
       "Concat" : 2,
       "Ios16.cast" : 1,
-      "SliceByIndex" : 4,
-      "Ios16.sigmoid" : 2,
-      "Ios16.conv" : 8,
-      "Ios16.add" : 1,
-      "Ios16.relu" : 4,
-      "Ios16.realDiv" : 1,
-      "Ios16.reduceL2Norm" : 1,
-      "Squeeze" : 4,
-      "ExpandDims" : 1,
+      "Ios16.mul" : 7,
+      "Ios16.layerNorm" : 4,
+      "SliceByIndex" : 7,
+      "Stack" : 1,
+      "Ios16.linear" : 17,
+      "Ios16.add" : 10,
+      "Ios16.relu" : 3,
+      "Ios16.matmul" : 4,
+      "Ios16.softmax" : 3,
+      "Ios16.reduceSum" : 2,
+      "ExpandDims" : 2,
+      "Ios16.clip" : 1,
+      "Split" : 2,
+      "Ios16.reshape" : 3,
       "Ios16.tanh" : 1
     },
     "computePrecision" : "Mixed (Float16, Int32)",
@@ -54,15 +59,15 @@
         "hasShapeFlexibility" : "0",
         "isOptional" : "0",
         "dataType" : "Float32",
-        "formattedType" : "MultiArray (Float32 1 × 240)",
+        "formattedType" : "MultiArray (Float32 1 × 351)",
         "shortDescription" : "",
-        "shape" : "[1, 240]",
+        "shape" : "[1, 351]",
         "name" : "position",
         "type" : "MultiArray"
       }
     ],
     "userDefinedMetadata" : {
-      "com.github.apple.coremltools.conversion_date" : "2026-10-19",
+      "com.github.apple.coremltools.conversion_date" : "2026-11-02",
       "com.github.apple.coremltools.source" : "torch==2.14.1",
       "com.github.apple.coremltools.version" : "9.0",
       "com.github.apple.coremltools.source_dialect" : "TorchScript"

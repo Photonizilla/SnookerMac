@@ -70,15 +70,29 @@ final class TableScene: SKScene {
     var computerOpponentIsOn: Bool { !computers.isEmpty }
     /// Whether a computer at the table is running on a learned network rather than the search.
     var computerIsDeepLearned: Bool {
-        computers.values.contains { $0.decideEverything != nil || $0.policy != nil || $0.shotPolicy != nil }
+        computers.values.contains {
+            $0.decideEverything != nil || $0.policy != nil
+                || $0.shotPolicy != nil || $0.shotTargetPolicy != nil || $0.shooterPolicy != nil
+        }
     }
     /// What the computer last decided, for the harness: a line that says whether a network or the search
     /// chose it ("the network's shot —…" against "pot red …").
     var theComputerPlan: String {
-        if let plan = computers[controller.game.state.currentPlayer]?.lastPlan, !plan.isEmpty {
+        if let player = computers[controller.game.state.currentPlayer], !player.lastPlan.isEmpty {
+            var plan = player.lastPlan
+            if let seconds = player.lastDecisionSeconds, player.lastDecisionWasNeural {
+                plan += String(format: " [%.1f ms neural]", seconds * 1000)
+            }
             return plan
         }
-        return computers.values.map(\.lastPlan).first(where: { !$0.isEmpty }) ?? "-"
+        for player in computers.values where !player.lastPlan.isEmpty {
+            var plan = player.lastPlan
+            if let seconds = player.lastDecisionSeconds, player.lastDecisionWasNeural {
+                plan += String(format: " [%.1f ms neural]", seconds * 1000)
+            }
+            return plan
+        }
+        return "-"
     }
     /// The game mode in a few words, as the corner of the screen shows it: who plays, at what strength, and
     /// whether the computer is on a network.
@@ -90,6 +104,14 @@ final class TableScene: SKScene {
         // on in a difficulty that ignores it the line says so rather than pretending the network is playing.
         var learned = deepLearnedIsOn ? "Deep Learned: On" : "Deep Learned: Off"
         if deepLearnedIsOn, computerDifficulty != .exact { learned += " (Exact only)" }
+        if deepLearnedIsOn, computerDifficulty == .exact,
+           let version = Models.deployedVersionLabel {
+            learned += " · \(version)"
+        }
+        if deepLearnedIsOn, computerDifficulty == .exact, computerOpponentIsOn,
+           learnedModelLoadFailed {
+            learned += " (models unavailable)"
+        }
         parts.append(learned)
         return parts.joined(separator: " · ")
     }
@@ -122,6 +144,9 @@ final class TableScene: SKScene {
     /// between the exact *search* player and the exact *network* player. In the other difficulties it is
     /// shown and toggled, and ignored — there is no trained network for them yet.
     private(set) var deepLearnedIsOn = false
+    /// A requested Deep Learned game fell back to the search because one of its models would not load.
+    private(set) var learnedModelLoadFailed = false
+    private(set) var learnedModelLoadError: String?
 
     func toggleDeepLearning() {
         deepLearnedIsOn.toggle()
@@ -133,6 +158,8 @@ final class TableScene: SKScene {
     /// that a game against it is a game against it and not always the same seat.
     func startNewGame(mode: GameMode, difficulty: ComputerPlayer.Difficulty = .medium) {
         let deepLearned = deepLearnedIsOn && difficulty == .exact
+        learnedModelLoadFailed = false
+        learnedModelLoadError = nil
         for seat in 0...1 { setComputerOpponent(false, playing: seat) }
         switch mode {
         case .humanVersusHuman:
@@ -181,6 +208,21 @@ final class TableScene: SKScene {
         requestRefresh()
     }
 
+    /// A new frame is a new episode for the planner's fixed decision-history window.
+    func startNewFrame() {
+        for computer in computers.values { computer.resetDecisionHistory() }
+        controller.startTheNewFrame()
+        wake()
+        requestRefresh()
+    }
+
+    func reRackTheFrame() {
+        for computer in computers.values { computer.resetDecisionHistory() }
+        controller.reRackTheFrame()
+        wake()
+        requestRefresh()
+    }
+
     /// Turns the computer opponent on or off. Playing, it takes the second player's seat — the game's own
     /// "Dr. Ker" — and the first player is the person at the keyboard.
     func setComputerOpponent(_ on: Bool, difficulty: ComputerPlayer.Difficulty = .medium,
@@ -194,15 +236,30 @@ final class TableScene: SKScene {
             // the difficulty's own business unless the caller has said otherwise.
             computer.aimError = aimError ?? difficulty.aimError
             if deepLearned, difficulty == .exact {
+                LearnedPolicy.clearLoadError()
                 let decider = LearnedPolicy.loadEverything(
                     path: Models.url("Decider2.mlmodelc").path, describe: false)
-                let shot = LearnedPolicy.loadCandidate(
+                let shooterShot = LearnedPolicy.loadShooterTarget(
                     path: Models.url("Candidate2.mlmodelc").path, describe: false)
-                if let decider, let shot {
+                let shooter = LearnedPolicy.loadShooter(
+                    path: Models.url("Shooter2.mlmodelc").path, describe: false)
+                let legacyShot = shooterShot == nil
+                    ? LearnedPolicy.loadCandidate(
+                        path: Models.url("Candidate2.mlmodelc").path, describe: false)
+                    : nil
+                if let decider, let shooterShot, let shooter {
                     computer.decideEverything = decider
-                    computer.shotPolicy = shot
+                    computer.shotTargetPolicy = shooterShot
+                    computer.shooterPolicy = shooter
+                } else if let decider, let legacyShot {
+                    computer.decideEverything = decider
+                    computer.shotPolicy = legacyShot
                 } else {
-                    print("the learned models did not load: the exact player stays the search")
+                    learnedModelLoadFailed = true
+                    learnedModelLoadError = LearnedPolicy.lastLoadError
+                        ?? "one or both learned models did not load"
+                    print("the learned models did not load: \(learnedModelLoadError!). "
+                          + "The exact player stays the search")
                 }
             }
             computers[player] = computer
@@ -920,7 +977,7 @@ final class TableScene: SKScene {
         ("F — full screen, and back again", false),
 
         ("The game", true),
-        ("N — a new frame: the scores go and the match carries on (asks first)", false),
+        ("N — a new frame: scores reset, the breaker alternates, and the match carries on (asks first)", false),
         ("R — re-rack the frame: every score in it goes (asks first)", false),
         ("Esc — a new game: human or computer, easy, medium or hard (asks first; pauses a computer game)", false),
         ("Shift-C — concede the frame", false),
@@ -1274,11 +1331,10 @@ final class TableScene: SKScene {
     /// next stroke.
     private func theComputerLooksAfterItsCue() {
         guard theComputerIsAtTheTable else { return }
-        if controller.aBallIsHeadingForTheCue {
-            controller.takeTheCueOffTheTable()
-            requestRefresh()
-            return
-        }
+        // A cue committed to its follow-through stays where the stroke has carried it; the driver's own
+        // rule is what decides that. Once it has stopped, the cue is free to come up before a ball returns.
+        controller.lookAfterTheCue()
+        if controller.cueHandling == .putAway { requestRefresh() }
         // Balls at rest, the frame alive, and the stick not on the table: it is laid again behind the ball,
         // ready for the next stroke — which cannot be played without it.
         if controller.cueHandling == .putAway, controller.mode != .simulating,
@@ -1367,6 +1423,7 @@ final class TableScene: SKScene {
         case .reRack:
             // Section 3 Rule 17, and the answer to two players fouling at a position neither of them can
             // make anything of: the frame is racked again rather than played on for ever.
+            for computer in computers.values { computer.resetDecisionHistory() }
             controller.reRack()
         default:
             // Everything else — a colour, a free ball, where to put the cue ball, what to do after a foul
@@ -1747,8 +1804,7 @@ final class TableScene: SKScene {
         if controller.isAskingAboutANewFrame {
             addButton(title: "Start a new frame", at: CGPoint(x: size.width / 2 - 110, y: y), width: 200) { [weak self] in
                 guard let self else { return }
-                self.controller.startTheNewFrame()
-                self.requestRefresh()
+                self.startNewFrame()
             }
             addButton(title: "Keep playing", at: CGPoint(x: size.width / 2 + 110, y: y), width: 170) { [weak self] in
                 guard let self else { return }
@@ -1763,8 +1819,7 @@ final class TableScene: SKScene {
         if controller.isAskingAboutAReRack {
             addButton(title: "Re-rack the frame", at: CGPoint(x: size.width / 2 - 110, y: y), width: 200) { [weak self] in
                 guard let self else { return }
-                self.controller.reRackTheFrame()
-                self.requestRefresh()
+                self.reRackTheFrame()
             }
             addButton(title: "Keep playing", at: CGPoint(x: size.width / 2 + 110, y: y), width: 170) { [weak self] in
                 guard let self else { return }

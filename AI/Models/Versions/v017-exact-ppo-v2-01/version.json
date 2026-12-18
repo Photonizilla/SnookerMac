@@ -1,0 +1,39 @@
+{
+  "session": "exact-ppo-v2-01",
+  "parent": "v016-v2-512-1024-512",
+  "created": "2026-10-26 23:04",
+  "task": "full_exact_ppo",
+  "architecture": "relational-memory-v2",
+  "teacher": "exact",
+  "frames": 35,
+  "epochs": 200,
+  "hiddenWidths": {
+    "decider": 512,
+    "model": 1024,
+    "shooter": 512
+  },
+  "seed": 2,
+  "models": [
+    "Decider.mlmodelc",
+    "Decider.mlpackage",
+    "Decider.mlpackage.pt",
+    "Model.mlmodelc",
+    "Model.mlpackage",
+    "Model.mlpackage.pt",
+    "Shooter.mlmodelc",
+    "Shooter.mlpackage",
+    "Shooter.mlpackage.pt"
+  ],
+  "ppoSettings": {
+    "ppoIterations": 32,
+    "ppoFrames": 9,
+    "ppoEpochs": 1,
+    "ppoCriticEpochs": 8,
+    "ppoBatch": 64,
+    "ppoLr": 1e-05,
+    "ppoClip": 0.1,
+    "ppoGamma": 0.95,
+    "ppoLambda": 0.95,
+    "ppoAimSigma": 0.03
+  }
+}

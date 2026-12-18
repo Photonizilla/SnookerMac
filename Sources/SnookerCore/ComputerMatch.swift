@@ -108,6 +108,13 @@ public enum ComputerMatch {
             let action = player.nextAction(for: driver)
             report.rollouts += player.rolloutsLastDecision
 
+            func describedPlan() -> String {
+                let plan = player.lastPlan
+                guard let seconds = player.lastDecisionSeconds, player.lastDecisionWasNeural
+                else { return plan }
+                return plan + String(format: " [%.1f ms neural]", seconds * 1000)
+            }
+
             func note(_ text: String) {
                 observe(.action(player: index, description: text))
             }
@@ -144,7 +151,7 @@ public enum ComputerMatch {
                     report.highestBreak[who] = max(report.highestBreak[who],
                                                    state.players[who].highestBreak)
                 }
-                observe(.stroke(player: index, number: number, description: player.lastPlan,
+                observe(.stroke(player: index, number: number, description: describedPlan(),
                                 potted: potted, foul: result?.foul?.reason,
                                 missCalled: result?.missCalled ?? false,
                                 scores: state.scores, breakScore: state.breakScore))
@@ -155,7 +162,7 @@ public enum ComputerMatch {
                     trouble("the frame would not take the decision: \(action)")
                     break frame
                 }
-                note(player.lastPlan.isEmpty ? "\(action)" : player.lastPlan)
+                note(player.lastPlan.isEmpty ? "\(action)" : describedPlan())
             }
         }
 

@@ -1,0 +1,125 @@
+{
+  "index": 128,
+  "individuals": [
+    {
+      "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-000/Decider.mlpackage.pt",
+      "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-000",
+      "id": "gen-128/individual-000",
+      "index": 0,
+      "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-000/Model.mlpackage.pt",
+      "origin": "champion",
+      "parent": "gen-042/individual-002",
+      "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-000/Shooter.mlpackage.pt"
+    },
+    {
+      "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-001/Decider.mlpackage.pt",
+      "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-001",
+      "id": "gen-128/individual-001",
+      "index": 1,
+      "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-001/Model.mlpackage.pt",
+      "origin": "elite",
+      "parent": "gen-127/individual-001",
+      "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-001/Shooter.mlpackage.pt"
+    },
+    {
+      "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-002/Decider.mlpackage.pt",
+      "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-002",
+      "id": "gen-128/individual-002",
+      "index": 2,
+      "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-002/Model.mlpackage.pt",
+      "origin": "mutation of gen-127/individual-001",
+      "parent": "gen-127/individual-001",
+      "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-002/Shooter.mlpackage.pt"
+    },
+    {
+      "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-003/Decider.mlpackage.pt",
+      "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-003",
+      "id": "gen-128/individual-003",
+      "index": 3,
+      "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-003/Model.mlpackage.pt",
+      "origin": "mutation of gen-127/individual-010",
+      "parent": "gen-127/individual-010",
+      "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-003/Shooter.mlpackage.pt"
+    },
+    {
+      "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-004/Decider.mlpackage.pt",
+      "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-004",
+      "id": "gen-128/individual-004",
+      "index": 4,
+      "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-004/Model.mlpackage.pt",
+      "origin": "mutation of gen-127/individual-003",
+      "parent": "gen-127/individual-003",
+      "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-004/Shooter.mlpackage.pt"
+    },
+    {
+      "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-005/Decider.mlpackage.pt",
+      "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-005",
+      "id": "gen-128/individual-005",
+      "index": 5,
+      "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-005/Model.mlpackage.pt",
+      "origin": "crossover gen-127/individual-006 x gen-127/individual-001",
+      "parent": "gen-127/individual-006 + gen-127/individual-001",
+      "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-005/Shooter.mlpackage.pt"
+    },
+    {
+      "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-006/Decider.mlpackage.pt",
+      "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-006",
+      "id": "gen-128/individual-006",
+      "index": 6,
+      "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-006/Model.mlpackage.pt",
+      "origin": "crossover gen-127/individual-006 x gen-127/individual-000",
+      "parent": "gen-127/individual-006 + gen-127/individual-000",
+      "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-006/Shooter.mlpackage.pt"
+    },
+    {
+      "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-007/Decider.mlpackage.pt",
+      "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-007",
+      "id": "gen-128/individual-007",
+      "index": 7,
+      "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-007/Model.mlpackage.pt",
+      "origin": "crossover gen-127/individual-000 x gen-127/individual-000",
+      "parent": "gen-127/individual-000 + gen-127/individual-000",
+      "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-007/Shooter.mlpackage.pt"
+    },
+    {
+      "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-008/Decider.mlpackage.pt",
+      "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-008",
+      "id": "gen-128/individual-008",
+      "index": 8,
+      "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-008/Model.mlpackage.pt",
+      "origin": "mutation of gen-127/individual-009",
+      "parent": "gen-127/individual-009",
+      "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-008/Shooter.mlpackage.pt"
+    },
+    {
+      "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-009/Decider.mlpackage.pt",
+      "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-009",
+      "id": "gen-128/individual-009",
+      "index": 9,
+      "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-009/Model.mlpackage.pt",
+      "origin": "mutation of gen-127/individual-009",
+      "parent": "gen-127/individual-009",
+      "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-009/Shooter.mlpackage.pt"
+    },
+    {
+      "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-010/Decider.mlpackage.pt",
+      "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-010",
+      "id": "gen-128/individual-010",
+      "index": 10,
+      "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-010/Model.mlpackage.pt",
+      "origin": "crossover gen-127/individual-003 x gen-127/individual-011",
+      "parent": "gen-127/individual-003 + gen-127/individual-011",
+      "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-010/Shooter.mlpackage.pt"
+    },
+    {
+      "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-011/Decider.mlpackage.pt",
+      "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-011",
+      "id": "gen-128/individual-011",
+      "index": 11,
+      "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-011/Model.mlpackage.pt",
+      "origin": "mutation of gen-127/individual-001",
+      "parent": "gen-127/individual-001",
+      "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-128/individual-011/Shooter.mlpackage.pt"
+    }
+  ]
+}

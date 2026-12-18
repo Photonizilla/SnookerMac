@@ -58,11 +58,30 @@ enum ComputerOpponent {
 
     // MARK: - Playing frames
 
+    private static func loadShotModels(_ path: String?, shooterPath: String?, describe: Bool = true)
+        -> (target: ((PolicySituation, [ShotCandidate]) -> Shooter.Request?)?,
+            shooter: Shooter.Policy?,
+            legacy: ((PolicySituation, [ShotCandidate]) -> Shot?)?) {
+        guard let path else { return (nil, nil, nil) }
+        let target = LearnedPolicy.loadShooterTarget(path: path, describe: describe)
+        let directory = URL(fileURLWithPath: path).deletingLastPathComponent()
+        let inferredShooter = ["Shooter2.mlmodelc", "Shooter.mlmodelc"]
+            .map { directory.appendingPathComponent($0).path }
+            .first { FileManager.default.fileExists(atPath: $0) }
+        let shooterFile = shooterPath ?? inferredShooter
+        let shooter = target == nil ? nil
+            : shooterFile.flatMap { LearnedPolicy.loadShooter(path: $0, describe: describe) }
+        let legacy = target == nil
+            ? LearnedPolicy.loadCandidate(path: path, describe: describe)
+            : nil
+        return (target, shooter, legacy)
+    }
+
     static func playFrames(_ count: Int, options: Options) -> Int32 {
         let learned = valueFunction(for: options)
         let policy = options.policyPath.flatMap { LearnedPolicy.load(path: $0) }
         let decider = options.deciderPath.flatMap { LearnedPolicy.loadEverything(path: $0) }
-        let shotPolicy = options.candidatePolicyPath.flatMap { LearnedPolicy.loadCandidate(path: $0) }
+        let shotModels = loadShotModels(options.candidatePolicyPath, shooterPath: options.shooterPath)
         let verbose = options.verbose
         var random = SeededRandom(seed: options.seed ^ 0xC0FFEE)
         let unit: () -> Double = { random.unit() }
@@ -80,7 +99,9 @@ enum ComputerOpponent {
                     player.valueOfPosition = learned
                     player.policy = policy
                     player.decideEverything = decider
-                    player.shotPolicy = shotPolicy
+                    player.shotTargetPolicy = shotModels.target
+                    player.shooterPolicy = shotModels.shooter
+                    player.shotPolicy = shotModels.legacy
                     dress(player, with: options, random: unit)
                 }
             ) { event in
@@ -131,7 +152,7 @@ enum ComputerOpponent {
         print(tally.summary)
         print("total wall clock    \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
         for line in tally.trouble.prefix(10) { print("trouble: \(line)") }
-        return tally.trouble.isEmpty ? 0 : 1
+        return tally.trouble.isEmpty || options.allowTrouble ? 0 : 1
     }
 
     // MARK: - Learning a policy
@@ -263,7 +284,7 @@ enum ComputerOpponent {
                             ComputerPlayer(playerIndex: 1, difficulty: .hard)]
             for player in learners {
                 player.policy = policy
-                player.aimError = ComputerOpponent.selfPlayAimError
+                player.aimError = options.selfPlayAimError
                 player.decideTheDraw = { frame % 2 }
             }
             for teacher in teachers {
@@ -357,16 +378,24 @@ enum ComputerOpponent {
     struct CandidateSample {
         var inputs: [Float]
         var label: Float
+        /// The cue ball's desired resting point, normalised over the playing area.
+        var target: [Float]
+        /// The teacher's final stroke controls, used to train the neural Shooter.
         var shot: [Float]
         /// The frame's outcome for the player who took the shot: the weight a self-play round learns from.
         var won: Float = 0
         var highestBreak: Float = 0
+        /// Teacher/simulator value of the cue ball's resting position, normalized to roughly -1...1.
+        var positionScore: Float = 0
+        var successful: Float = 0
+        var fouled: Float = 0
     }
 
-    /// `SNOOKERCV1`: count, stride; the inputs, the label and the stroke's six numbers.
+    /// `SNOOKERST4`: count, stride; candidate inputs, label, cue-ball target, stroke labels, followed by
+    /// frame, positional-quality and shot-success outcomes.
     static func writeCandidateSamples(_ samples: [CandidateSample], to path: String) -> Bool {
         var data = Data()
-        data.append(contentsOf: Array("SNOOKERCV1".utf8))
+        data.append(contentsOf: Array("SNOOKERST4".utf8))
         func put(_ value: UInt32) {
             withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
         }
@@ -374,13 +403,17 @@ enum ComputerOpponent {
             withUnsafeBytes(of: value.bitPattern.littleEndian) { data.append(contentsOf: $0) }
         }
         put(UInt32(samples.count))
-        put(UInt32(PolicySituation.candidateCount + 1 + 6 + 2))
+        put(UInt32(PolicySituation.candidateCount + 1 + 2 + 6 + 5))
         for sample in samples {
             for value in sample.inputs { put(value) }
             put(sample.label)
+            for value in sample.target { put(value) }
             for value in sample.shot { put(value) }
             put(sample.won)
             put(sample.highestBreak)
+            put(sample.positionScore)
+            put(sample.successful)
+            put(sample.fouled)
         }
         do {
             try data.write(to: URL(fileURLWithPath: path))
@@ -413,9 +446,10 @@ enum ComputerOpponent {
             while !driver.game.state.frameOver, decisions < 500 {
                 let who = driver.game.state.currentPlayer
                 let teacher = teachers[who]
+                let situation = teacher.policySituation(for: driver)
                 let action = teacher.nextAction(for: driver)
+                var targetRows: Range<Int>?
                 if case .shoot(let shot) = action {
-                    let situation = teacher.policySituation(for: driver)
                     let candidates = teacher.policyCandidates(for: driver)
                     if !candidates.isEmpty {
                         var wanted: (ball: Int, pocket: PocketID)?
@@ -436,17 +470,27 @@ enum ComputerOpponent {
                             }
                             if cost < bestCost { bestCost = cost; bestIndex = index }
                         }
-                        let target = policyLabels(shot)
+                        let shotTarget = policyLabels(shot)
+                        let first = samples.count
                         for (index, candidate) in candidates.enumerated() {
                             samples.append(CandidateSample(
                                 inputs: situation.candidateValues(candidate),
-                                label: index == bestIndex ? 1 : 0, shot: target))
+                                label: index == bestIndex ? 1 : 0,
+                                target: [0, 0], shot: shotTarget))
                         }
+                        targetRows = first..<samples.count
                         positions += 1
                     }
                 }
                 decisions += 1
-                guard ComputerMatch.apply(action, to: driver) else { break }
+                let applied = ComputerMatch.apply(action, to: driver)
+                if applied, case .shoot = action, let targetRows {
+                    let cue = driver.game.state.ballPositions[BallID.cue]
+                        ?? Vec2(Table.length / 2, Table.centreY)
+                    let target = [Float(cue.x / Table.length), Float(cue.y / Table.width)]
+                    for index in targetRows { samples[index].target = target }
+                }
+                guard applied else { break }
             }
             if options.verbose {
                 print("  frame \(frame + 1) of \(options.frames): \(positions) positions,"
@@ -458,14 +502,467 @@ enum ComputerOpponent {
         return 0
     }
 
+    /// **Positional**, spin-rich candidate data. For each teacher-selected potting geometry, controlled
+    /// power/follow/draw/side variants are played through the real physics. Successful and failed variants
+    /// are retained, with the resulting cue-ball position and the exact player's next-position value.
+    static func exportPosition(path: String, options: Options) -> Int32 {
+        let start = Date()
+        var samples: [CandidateSample] = []
+        var positions = 0
+        var successful = 0
+        for frame in 0..<options.frames {
+            let driver = FrameDriver(playerNames: ["A", "B"])
+            driver.game.decideTheDraw = { frame % 2 }
+            // Positional training needs a legal pot before it can simulate spin variants. Throat starts
+            // give every frame a known target ball and pocket while still varying cut, power and cue path.
+            loadAThroatStart(of: frame, into: driver, options: options)
+            var controlled = driver.game.state
+            controlled.currentPlayer = 0
+            driver.load(controlled)
+            let teacher = ComputerPlayer(playerIndex: 0, difficulty: .exact)
+            teacher.aimError = 0
+            teacher.decideTheDraw = { frame % 2 }
+            var decisions = 0
+            while !driver.game.state.frameOver, decisions < 300 {
+                let situation = teacher.policySituation(for: driver)
+                let action = teacher.nextAction(for: driver)
+                if case .shoot(let teacherShot) = action, driver.canStrike,
+                   case .pot(let targetBall, let targetPocket, _)? = teacher.lastIntent {
+                    let candidates = teacher.policyCandidates(for: driver)
+                    let matches = candidates.filter {
+                        if case .pot(let ball, let pocket, _) = $0.intent {
+                            return ball == targetBall && pocket == targetPocket
+                        }
+                        return false
+                    }
+                    if let candidate = matches.min(by: {
+                        ShotGeometry.angleBetween($0.shot.angle, teacherShot.angle)
+                            < ShotGeometry.angleBetween($1.shot.angle, teacherShot.angle)
+                    }) {
+                        positions += 1
+                        let base = candidate.shot
+                        var variants = [
+                            teacherShot,
+                            Shot(angle: base.angle, power: min(1, base.power * 0.70),
+                                 side: 0, vertical: -0.45, elevation: base.elevation),
+                            Shot(angle: base.angle, power: min(1, base.power * 0.90),
+                                 side: 0, vertical: -0.25, elevation: base.elevation),
+                            Shot(angle: base.angle, power: min(1, base.power * 1.15),
+                                 side: 0, vertical: 0.25, elevation: base.elevation),
+                            Shot(angle: base.angle, power: min(1, base.power * 1.45),
+                                 side: 0, vertical: 0.50, elevation: base.elevation),
+                            Shot(angle: base.angle + 0.002, power: base.power,
+                                 side: -0.25, vertical: 0, elevation: base.elevation),
+                            Shot(angle: base.angle - 0.002, power: base.power,
+                                 side: 0.25, vertical: 0, elevation: base.elevation),
+                            Shot(angle: base.angle + 0.002, power: min(1, base.power * 0.85),
+                                 side: -0.20, vertical: -0.35, elevation: base.elevation),
+                            Shot(angle: base.angle - 0.002, power: min(1, base.power * 1.20),
+                                 side: 0.20, vertical: 0.35, elevation: base.elevation),
+                        ]
+                        if options.positionCushion {
+                            variants += [
+                                Shot(angle: base.angle + 0.004, power: min(1, base.power * 1.10),
+                                     side: -0.45, vertical: -0.20, elevation: base.elevation),
+                                Shot(angle: base.angle - 0.004, power: min(1, base.power * 1.10),
+                                     side: 0.45, vertical: -0.20, elevation: base.elevation),
+                                Shot(angle: base.angle + 0.003, power: min(1, base.power * 1.30),
+                                     side: -0.40, vertical: 0.40, elevation: base.elevation),
+                                Shot(angle: base.angle - 0.003, power: min(1, base.power * 1.30),
+                                     side: 0.40, vertical: 0.40, elevation: base.elevation),
+                            ]
+                        }
+                        for variant in variants {
+                            guard let outcome = teacher.playOutcome(of: variant, in: driver, error: 0),
+                                  let leaf = outcome.leaf else { continue }
+                            let isPotted = outcome.potted.contains(targetBall)
+                            let cue = leaf.ballPositions[BallID.cue]
+                            let target: [Float]
+                            if let cue {
+                                target = [Float(cue.x / Table.length), Float(cue.y / Table.width)]
+                            } else {
+                                target = [0.5, 0.5]
+                            }
+                            let score = Float(max(-1, min(1, outcome.value / 200)))
+                            samples.append(CandidateSample(
+                                inputs: situation.candidateValues(candidate),
+                                label: isPotted ? 1 : 0,
+                                target: target,
+                                shot: policyLabels(variant),
+                                positionScore: score,
+                                successful: isPotted ? 1 : 0,
+                                fouled: outcome.foul == nil ? 0 : 1))
+                            if isPotted { successful += 1 }
+                        }
+                    }
+                }
+                decisions += 1
+                guard ComputerMatch.apply(action, to: driver) else { break }
+            }
+            if options.verbose {
+                print("  positional frame \(frame + 1): \(positions) geometries, "
+                      + "\(samples.count) samples, \(successful) successful variants")
+            }
+        }
+        guard writeCandidateSamples(samples, to: path) else { return 1 }
+        print("wrote \(samples.count) positional candidate rows "
+              + "(\(successful) successful) from \(positions) geometries to \(path)")
+        return samples.isEmpty ? 1 : 0
+    }
+
+    // MARK: - Accuracy drills
+
+    struct AccuracyDrillPosition: Codable {
+        var id: Int
+        var x: Double
+        var y: Double
+    }
+
+    struct AccuracyDrillShot: Codable {
+        var angle: Double
+        var power: Double
+        var side: Double
+        var vertical: Double
+        var elevation: Double
+    }
+
+    struct AccuracyDrill: Codable {
+        var id: String
+        var split: String
+        var positions: [AccuracyDrillPosition]
+        var ballsOnTable: [Int]
+        var initialReds: Int
+        var redsRemaining: Int
+        var ballOn: String
+        var targetBall: Int
+        var targetPocket: String
+        var teacherShot: AccuracyDrillShot
+        /// Where the Exact teacher's stroke left the cue ball. The Shooter is evaluated against this
+        /// proposed target directly, without asking Model to choose the geometry again.
+        var cueBallTarget: AccuracyDrillPosition?
+    }
+
+    struct AccuracyDrillFile: Codable {
+        var version: Int
+        var created: String
+        var drills: [AccuracyDrill]
+    }
+
+    struct AccuracyDrillResult: Codable {
+        var id: String
+        var split: String
+        var targetBall: Int
+        var targetPocket: String
+        var attempted: Bool
+        var targetPotted: Bool
+        var targetFirstContact: Bool
+        var foul: Bool
+        var cueBallPotted: Bool
+        var points: Int
+        /// Distance from the cue ball's actual resting point to the Shooter drill's requested target.
+        var cueBallTargetDistance: Double?
+    }
+
+    struct AccuracyReportFile: Codable {
+        var mode: String
+        var model: String
+        var drills: [AccuracyDrillResult]
+    }
+
+    /// Build a fixed accuracy drill set. Every position is a legal match-like layout with a variable
+    /// number of balls. Half the positions put the target ball in a throat; the rest are ordinary random
+    /// frames. The rule-based Exact player chooses the pocket and cue-ball target, and only positions where
+    /// it actually found a pot of the required target become drills.
+    static func buildAccuracyDrills(path: String, options: Options) -> Int32 {
+        var drills: [AccuracyDrill] = []
+        let wanted = max(1, options.frames)
+        let trainingCount = max(1, Int(Double(wanted) * 0.8))
+        var attempt = 0
+        while drills.count < wanted, attempt < wanted * 12 {
+            let driver = FrameDriver(playerNames: ["A", "B"])
+            let requiredTarget: Int?
+            if attempt % 2 == 0 {
+                requiredTarget = loadAThroatStart(of: attempt, into: driver, options: options)
+            } else {
+                loadARandomMatchStart(of: attempt, into: driver, options: options)
+                requiredTarget = nil
+            }
+            var controlled = driver.game.state
+            controlled.currentPlayer = 0
+            driver.load(controlled)
+            let teacher = ComputerPlayer(playerIndex: 0, difficulty: .exact)
+            teacher.aimError = 0
+            teacher.decideTheDraw = { 0 }
+            let action = teacher.nextAction(for: driver)
+            attempt += 1
+            guard case .shoot(let shot) = action,
+                  let intent = teacher.lastIntent,
+                  case .pot(let ball, let pocket, _) = intent,
+                  requiredTarget.map({ $0 == ball }) ?? true else { continue }
+            let state = driver.game.state
+            func appendDrill(_ candidateShot: Shot, _ played: ComputerPlayer.Outcome) -> Bool {
+                guard let cuePosition = played.leaf?.ballPositions[BallID.cue] else { return false }
+                let positions = state.ballsOnTable.sorted().compactMap { id -> AccuracyDrillPosition? in
+                    guard let position = state.ballPositions[id] else { return nil }
+                    return AccuracyDrillPosition(id: id, x: position.x, y: position.y)
+                }
+                let ballOn: String
+                switch state.ballOn {
+                case .red: ballOn = "red"
+                case .anyColour: ballOn = "anyColour"
+                case .colourOfSequence(let colour): ballOn = "sequence:\(colour.rawValue)"
+                }
+                let split = ["train", "validation"].contains(options.drillSplit)
+                    ? options.drillSplit
+                    : (drills.count < trainingCount ? "train" : "validation")
+                drills.append(AccuracyDrill(
+                    id: String(format: "drill-%04d", drills.count),
+                    split: split,
+                    positions: positions,
+                    ballsOnTable: state.ballsOnTable.sorted(),
+                    initialReds: state.initialRedCount,
+                    redsRemaining: state.redsRemaining,
+                    ballOn: ballOn,
+                    targetBall: ball,
+                    targetPocket: pocket.rawValue,
+                    teacherShot: AccuracyDrillShot(
+                        angle: candidateShot.angle, power: candidateShot.power,
+                        side: candidateShot.side, vertical: candidateShot.vertical,
+                        elevation: candidateShot.elevation),
+                    cueBallTarget: AccuracyDrillPosition(
+                        id: BallID.cue, x: cuePosition.x, y: cuePosition.y)))
+                if options.verbose {
+                    print(String(
+                        format: "  drill %d of %d: target %d into %@, power %.2f, side %+.2f, vertical %+.2f",
+                        drills.count, wanted, ball, pocket.rawValue,
+                        candidateShot.power, candidateShot.side, candidateShot.vertical))
+                }
+                return true
+            }
+
+            if options.spinRichDrills {
+                let candidates = teacher.policyCandidates(for: driver)
+                guard let base = candidates.first(where: {
+                    guard case .pot(let candidateBall, let candidatePocket, _) = $0.intent else {
+                        return false
+                    }
+                    return candidateBall == ball && candidatePocket == pocket
+                })?.shot else { continue }
+                var random = SeededRandom(seed: options.seed &+ UInt64(attempt) &* 104_729)
+                var variants = spinRichVariants(of: base)
+                variants.shuffle(using: &random)
+                for variant in variants where drills.count < wanted {
+                    guard let outcome = teacher.playOutcome(of: variant, in: driver, error: 0),
+                          max(abs(variant.side), abs(variant.vertical)) >= 0.5,
+                          outcome.firstContact == ball,
+                          outcome.potted.contains(ball),
+                          outcome.foul == nil,
+                          outcome.leaf?.ballPositions[BallID.cue] != nil else { continue }
+                    _ = appendDrill(variant, outcome)
+                }
+            } else {
+                guard let played = teacher.playOutcome(of: shot, in: driver, error: 0),
+                      played.firstContact == ball,
+                      played.potted.contains(ball) else { continue }
+                _ = appendDrill(shot, played)
+            }
+        }
+        let file = AccuracyDrillFile(version: 1,
+                                     created: ISO8601DateFormatter().string(from: Date()),
+                                     drills: drills)
+        do {
+            let url = URL(fileURLWithPath: path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(file)
+            try data.write(to: url)
+        } catch {
+            print("could not write accuracy drills to \(path): \(error)")
+            return 1
+        }
+        let trains = drills.filter { $0.split == "train" }.count
+        let validations = drills.filter { $0.split == "validation" }.count
+        print("wrote \(drills.count) accuracy drills (\(trains) training, "
+              + "\(validations) validation) to \(path)")
+        return drills.isEmpty ? 1 : 0
+    }
+
+    /// Controlled spin-rich variants around a verified potting line. Every shot has substantial side,
+    /// vertical or combined spin, and the list deliberately spans light, normal, hard and excessive
+    /// strength relative to the geometry's own required power.
+    private static func spinRichVariants(of base: Shot) -> [Shot] {
+        let demands: [(side: Double, vertical: Double, powerScale: Double, powerFloor: Double)] = [
+            (0.55, 0.00, 0.70, 0.10),
+            (-0.55, 0.00, 1.00, 0.16),
+            (0.00, -0.55, 0.75, 0.12),
+            (0.00, 0.55, 1.10, 0.18),
+            (0.65, 0.00, 1.30, 0.32),
+            (0.00, -0.70, 1.45, 0.40),
+            (0.50, 0.50, 1.00, 0.22),
+            (-0.50, -0.50, 1.40, 0.38),
+            (0.55, -0.55, 1.70, 0.50),
+            (-0.55, 0.55, 2.20, 0.62),
+        ]
+        return demands.map { demand in
+            // Side spin squirts the cue ball away from the tip's side. Put that small known amount
+            // back into the aim so the controlled variant still points the object ball at the pocket.
+            Shot(angle: base.angle - 0.022 * demand.side,
+                 power: min(1, max(0.03, max(base.power * demand.powerScale, demand.powerFloor))),
+                 side: demand.side, vertical: demand.vertical, elevation: base.elevation)
+        }
+    }
+
+    private static func state(from drill: AccuracyDrill) -> GameState {
+        var state = GameState(playerNames: ["A", "B"], redCount: max(0, drill.initialReds))
+        state.ballsOnTable = Set(drill.ballsOnTable)
+        state.ballPositions = Dictionary(uniqueKeysWithValues:
+            drill.positions.map { ($0.id, Vec2($0.x, $0.y)) })
+        state.redsRemaining = drill.redsRemaining
+        switch drill.ballOn {
+        case "red": state.ballOn = .red
+        case "anyColour": state.ballOn = .anyColour
+        default:
+            let raw = drill.ballOn.replacingOccurrences(of: "sequence:", with: "")
+            state.ballOn = .colourOfSequence(BallColor(rawValue: raw) ?? .black)
+        }
+        state.currentPlayer = 0
+        state.cueBallInHand = false
+        state.pending = nil
+        state.frameOver = false
+        state.winner = nil
+        state.scores = [0, 0]
+        return state
+    }
+
+    /// Measure the candidate/stroke model on the fixed drill set. Each drill is one physical shot; the
+    /// report says whether the designated ball was potted, first contact was correct, and whether the
+    /// stroke fouled. The model is forced to shoot; the drill has already selected a target.
+    static func measureAccuracy(path: String, options: Options) -> Int32 {
+        guard let reportPath = options.reportPath else {
+            print("--ai-accuracy needs --report <path>")
+            return 2
+        }
+        let shotModels = loadShotModels(options.candidatePolicyPath,
+                                        shooterPath: options.shooterPath, describe: false)
+        let directShooter = options.shooterPath.flatMap {
+            LearnedPolicy.loadShooter(path: $0, describe: false)
+        }
+        guard directShooter != nil || (shotModels.target != nil && shotModels.shooter != nil)
+                || shotModels.legacy != nil else {
+            print("--ai-accuracy needs --candidate-policy <model> that loads")
+            return 2
+        }
+        let drills: AccuracyDrillFile
+        do {
+            let data = try Data(contentsOf: URL(fileURLWithPath: path))
+            drills = try JSONDecoder().decode(AccuracyDrillFile.self, from: data)
+        } catch {
+            print("could not read accuracy drills from \(path): \(error)")
+            return 2
+        }
+        let aimError = options.accuracyErrorDegrees * Double.pi / 180
+        var results: [AccuracyDrillResult] = []
+        for drill in drills.drills {
+            let driver = FrameDriver(playerNames: ["A", "B"])
+            driver.load(state(from: drill))
+            let player = ComputerPlayer(playerIndex: 0, difficulty: .exact)
+            player.aimError = aimError
+            player.shotTargetPolicy = shotModels.target
+            player.shooterPolicy = shotModels.shooter
+            player.shotPolicy = shotModels.legacy
+            let action: ComputerPlayer.Action
+            var directDrill = false
+            if let directShooter, let target = drill.cueBallTarget,
+               let pocket = PocketID(rawValue: drill.targetPocket) {
+                let situation = player.policySituation(for: driver)
+                let candidates = player.policyCandidates(for: driver)
+                let matching = candidates.filter {
+                    guard case .pot(let ball, let candidatePocket, _) = $0.intent else { return false }
+                    return ball == drill.targetBall && candidatePocket == pocket
+                }
+                let candidate = matching.min {
+                    ShotGeometry.angleBetween($0.shot.angle, drill.teacherShot.angle)
+                        < ShotGeometry.angleBetween($1.shot.angle, drill.teacherShot.angle)
+                }
+                if let candidate,
+                   let shot = directShooter(situation,
+                                            Shooter.Request(candidate: candidate,
+                                                            cueBallTarget: Vec2(target.x, target.y))) {
+                    action = .shoot(shot)
+                    directDrill = true
+                } else {
+                    action = .wait
+                }
+            } else {
+                action = player.nextAction(for: driver)
+            }
+            var attempted = false
+            var potted = false
+            var first = false
+            var foul = false
+            var cuePotted = false
+            var points = 0
+            var targetDistance: Double?
+            if case .shoot(let shot) = action {
+                attempted = true
+                let played = directDrill
+                    ? player.theShotAsItWillBePlayed(ComputerPlayer.legalShot(shot))
+                    : shot
+                driver.shoot(angle: played.angle, power: played.power, side: played.side,
+                             vertical: played.vertical, elevation: played.elevation)
+                driver.runStrokeToRest(lookingAfterTheCue: true)
+                potted = driver.lastStroke?.potted.contains(drill.targetBall) ?? false
+                first = driver.lastStroke?.firstContacts == [drill.targetBall]
+                foul = driver.lastResult?.foul != nil
+                cuePotted = driver.lastStroke?.cueBallPotted ?? false
+                points = driver.lastResult?.pointsScored ?? 0
+                if let target = drill.cueBallTarget,
+                   let cue = driver.game.state.ballPositions[BallID.cue] {
+                    targetDistance = cue.distance(to: Vec2(target.x, target.y))
+                }
+            }
+            results.append(AccuracyDrillResult(
+                id: drill.id, split: drill.split, targetBall: drill.targetBall,
+                targetPocket: drill.targetPocket, attempted: attempted,
+                targetPotted: potted, targetFirstContact: first,
+                foul: foul, cueBallPotted: cuePotted, points: points,
+                cueBallTargetDistance: targetDistance))
+        }
+        let report = AccuracyReportFile(mode: "accuracy",
+                                        model: options.shooterPath ?? options.candidatePolicyPath ?? "",
+                                        drills: results)
+        do {
+            let url = URL(fileURLWithPath: reportPath)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(report)
+            try data.write(to: url)
+        } catch {
+            print("could not write accuracy report to \(reportPath): \(error)")
+            return 1
+        }
+        let attempted = results.filter(\.attempted).count
+        let pots = results.filter(\.targetPotted).count
+        let firsts = results.filter(\.targetFirstContact).count
+        let fouls = results.filter(\.foul).count
+        print("accuracy: \(pots)/\(attempted) target pots, \(firsts) first contacts, "
+              + "\(fouls) fouls over \(results.count) drills")
+        return 0
+    }
+
     /// Where a generated frame begins, cycled three ways: the **rack** (the cue ball is in hand, so the
     /// teacher makes a placement decision), a random **mid-frame** layout, and the **colours-only** endgame.
     /// More of the same random layout does not teach the administrative heads anything; a different start
     /// does.
     static func loadTheStart(of frame: Int, into driver: FrameDriver, options: Options) {
+        if options.throatPositions {
+            loadAThroatStart(of: frame, into: driver, options: options)
+            return
+        }
         switch frame % 3 {
         case 0:
-            return                                    // the driver's own rack: cue ball in hand
+            driver.game.beginFrame(startingPlayer: frame % 2, reds: min(15, options.reds))
+            driver.syncWorldFromState()               // a rack with the requested red count
         case 1:
             driver.load(PositionGenerator.positions(count: 1, reds: min(15, options.reds),
                                                      seed: options.seed &+ UInt64(frame) &* 7919)[0])
@@ -490,11 +987,146 @@ enum ComputerOpponent {
         }
     }
 
-    /// `SNOOKERPA1`: count, stride; for every decision the 240 inputs, the action class, the stroke's six
+    /// A focused position for a drill: a legal match-like layout with one target ball in a pocket's
+    /// throat or on a jaw and a clear cue-ball line back to it. Only the target is moved into the throat;
+    /// every other ball remains somewhere valid on the cloth. The target cycles through all six pockets
+    /// and three across-the-mouth positions.
+    @discardableResult
+    static func loadAThroatStart(of frame: Int, into driver: FrameDriver, options: Options) -> Int {
+        let pockets = PocketID.allCases
+        let pocket = pockets[frame % pockets.count]
+        let start = aMatchDrillStart(
+            seed: options.seed &+ UInt64(frame) &* 104_729,
+            maxReds: options.reds, frame: frame, throatPocket: pocket)
+        driver.load(start.state)
+        return start.target
+    }
+
+    /// A random legal match position with a variable number of balls. The count ranges from the black
+    /// alone to a full fifteen-red layout: mid-frame positions keep all six colours and a random number
+    /// of reds, while endgame positions retain the current colour and every colour after it. The teacher
+    /// selects the target and pocket, and the caller retains only positions where that pot is verified.
+    static func loadARandomMatchStart(of frame: Int, into driver: FrameDriver, options: Options) {
+        let start = aMatchDrillStart(
+            seed: options.seed &+ UInt64(frame) &* 104_729,
+            maxReds: options.reds, frame: frame, throatPocket: nil)
+        driver.load(start.state)
+    }
+
+    /// One match-like starting layout for either half of the drill set. `throatPocket` pins only the
+    /// selected target ball into that pocket; every other ball is placed at random and kept clear of the
+    /// target and of the direct cue-ball path to it.
+    private static func aMatchDrillStart(
+        seed: UInt64, maxReds: Int, frame: Int, throatPocket: PocketID?
+    ) -> (state: GameState, target: Int) {
+        var random = SeededRandom(seed: seed)
+        let maximumReds = max(1, min(15, maxReds))
+        let endgame = random.chance(0.25)
+        let reds = endgame ? 0 : 1 + random.index(maximumReds)
+        let colours = BallColor.coloursInAscendingOrder
+        let colourStart = endgame ? random.index(colours.count) : 0
+        let ballOnColour = colours[colourStart]
+        var onTable: Set<Int> = [BallID.cue]
+        var possibleTargets: [Int] = []
+        if reds > 0 {
+            for offset in 0..<reds {
+                let id = BallID.firstRed + offset
+                onTable.insert(id)
+                possibleTargets.append(id)
+            }
+        }
+        for colour in colours[min(colourStart, colours.count - 1)...] {
+            guard let id = BallID.colourID(colour) else { continue }
+            onTable.insert(id)
+            if reds == 0 { possibleTargets.append(id) }
+        }
+        let target = possibleTargets[random.index(possibleTargets.count)]
+
+        var state = GameState(playerNames: ["A", "B"], redCount: reds)
+        state.ballsOnTable = onTable
+        state.ballPositions = [:]
+        state.redsRemaining = reds
+        state.ballOn = reds > 0 ? .red : .colourOfSequence(ballOnColour)
+        state.currentPlayer = frame % 2
+        state.cueBallInHand = false
+        state.pending = nil
+        state.frameOver = false
+        state.winner = nil
+        state.scores = [0, 0]
+        state.breakScore = 0
+
+        var positions: [Int: Vec2] = [:]
+        var occupied: [Vec2] = []
+        let margin = Table.ballRadius + 1
+        func randomPoint() -> Vec2 {
+            Vec2(margin + random.unit() * (Table.length - 2 * margin),
+                 margin + random.unit() * (Table.width - 2 * margin))
+        }
+        func distance(from point: Vec2, toSegment a: Vec2, _ b: Vec2) -> Double {
+            let ab = b - a
+            let lengthSquared = ab.dot(ab)
+            guard lengthSquared > 1e-9 else { return point.distance(to: a) }
+            let t = min(1, max(0, (point - a).dot(ab) / lengthSquared))
+            return point.distance(to: a + ab * t)
+        }
+        func isClearOfPocketMouths(_ point: Vec2) -> Bool {
+            PocketID.allCases.allSatisfy {
+                point.distance(to: $0.cut.mouth) > $0.mouth / 2 + Table.ballRadius + 2
+            }
+        }
+        func place(_ id: Int, keepingClearOf line: (Vec2, Vec2)? = nil) -> Bool {
+            for _ in 0..<800 {
+                let point = randomPoint()
+                guard isClearOfPocketMouths(point) else { continue }
+                if occupied.contains(where: { $0.distance(to: point) < Table.ballDiameter + 2 }) {
+                    continue
+                }
+                if let line,
+                   distance(from: point, toSegment: line.0, line.1) < Table.ballDiameter + 4 {
+                    continue
+                }
+                positions[id] = point
+                occupied.append(point)
+                return true
+            }
+            return false
+        }
+
+        if let pocket = throatPocket {
+            let cut = pocket.cut
+            let across = [-0.55, 0.0, 0.55][(frame / PocketID.allCases.count) % 3]
+            let targetPoint = cut.mouth + cut.axis * 12
+                + cut.axis.perpendicular * (across * cut.width / 2)
+            let side = (frame / (PocketID.allCases.count * 3)) % 2 == 0 ? 1.0 : -1.0
+            let rawCue = cut.mouth - cut.axis * 700
+                + cut.axis.perpendicular * (side * 220)
+            let cueMargin = Table.ballRadius + 80
+            let cuePoint = Vec2(
+                min(max(rawCue.x, cueMargin), Table.length - cueMargin),
+                min(max(rawCue.y, cueMargin), Table.width - cueMargin))
+            positions[target] = targetPoint
+            positions[BallID.cue] = cuePoint
+            occupied = [targetPoint, cuePoint]
+            let clearLine = (cuePoint, targetPoint)
+            for id in onTable.sorted() where id != target && id != BallID.cue {
+                _ = place(id, keepingClearOf: clearLine)
+            }
+        } else {
+            _ = place(target)
+            _ = place(BallID.cue)
+            for id in onTable.sorted() where id != target && id != BallID.cue {
+                _ = place(id)
+            }
+        }
+        state.ballPositions = positions
+        return (state, target)
+    }
+
+    /// `SNOOKERPA2`: count, stride; for every decision the 400 inputs, the action class, the stroke's six
     /// labels, the placement cell and the colour, then the four outcomes.
     static func writeAllPolicySamples(_ samples: [AllPolicySample], to path: String) -> Bool {
         var data = Data()
-        data.append(contentsOf: Array("SNOOKERPA1".utf8))
+        data.append(contentsOf: Array("SNOOKERPA2".utf8))
         func put(_ value: UInt32) {
             withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
         }
@@ -532,8 +1164,8 @@ enum ComputerOpponent {
             let driver = FrameDriver(playerNames: ["A", "B"])
             driver.game.decideTheDraw = { frame % 2 }
             loadTheStart(of: frame, into: driver, options: options)
-            let teachers = [ComputerPlayer(playerIndex: 0, difficulty: .hard),
-                            ComputerPlayer(playerIndex: 1, difficulty: .hard)]
+            let teachers = [ComputerPlayer(playerIndex: 0, difficulty: options.difficulty),
+                            ComputerPlayer(playerIndex: 1, difficulty: options.difficulty)]
             for teacher in teachers {
                 teacher.aimError = 0
                 teacher.decideTheDraw = { frame % 2 }
@@ -584,6 +1216,450 @@ enum ComputerOpponent {
         return 0
     }
 
+    // MARK: - PPO against Exact
+
+    /// One on-policy Shooter transition. The Decider chooses whether to shoot and Model chooses the
+    /// geometry/target; the Shooter's five continuous controls are the PPO action. Old means are recorded
+    /// so the probability of the sampled action can be reconstructed after the actor changes.
+    struct PPOSampleRow {
+        var inputs: [Float]
+        var oldMeans: [Float]
+        var actions: [Float]
+        var reward: Float
+        var done: Float
+        var won: Float
+    }
+
+    /// One variable-size Model transition. Every candidate the geometry offered is retained because the
+    /// categorical probability denominator has to be recomputed against the updated Model.
+    struct PPOModelSampleRow {
+        var candidateInputs: [[Float]]
+        var oldScores: [Float]
+        var selectedIndex: Int
+        var oldTargetMeans: [Float]
+        var targetActions: [Float]
+        var reward: Float
+        var done: Float
+        var won: Float
+    }
+
+    /// `SNOOKERPS2`: count, stride; the Shooter input, five old means, five sampled controls, and the
+    /// step reward, terminal flag and terminal win flag.
+    static func writePPOSamples(_ samples: [PPOSampleRow], to path: String) -> Bool {
+        var data = Data()
+        data.append(contentsOf: Array("SNOOKERPS2".utf8))
+        func put(_ value: UInt32) {
+            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+        }
+        func put(_ value: Float) {
+            withUnsafeBytes(of: value.bitPattern.littleEndian) { data.append(contentsOf: $0) }
+        }
+        put(UInt32(samples.count))
+        put(UInt32(PolicySituation.candidateCount + 2 + 5 + 5 + 3))
+        for sample in samples {
+            for value in sample.inputs { put(value) }
+            for value in sample.oldMeans { put(value) }
+            for value in sample.actions { put(value) }
+            put(sample.reward)
+            put(sample.done)
+            put(sample.won)
+        }
+        do {
+            try data.write(to: URL(fileURLWithPath: path))
+            return true
+        } catch {
+            print("could not write \(path): \(error)")
+            return false
+        }
+    }
+
+    /// `SNOOKERPM2`: count, then one variable-size Model row per shot. A Model row has the candidate
+    /// count and selected index, the two target means/actions, outcomes, every candidate input, and every
+    /// old candidate score.
+    static func writePPOModelSamples(_ samples: [PPOModelSampleRow], to path: String) -> Bool {
+        var data = Data()
+        data.append(contentsOf: Array("SNOOKERPM2".utf8))
+        func put(_ value: UInt32) {
+            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+        }
+        func put(_ value: Float) {
+            withUnsafeBytes(of: value.bitPattern.littleEndian) { data.append(contentsOf: $0) }
+        }
+        put(UInt32(samples.count))
+        for sample in samples {
+            put(UInt32(sample.candidateInputs.count))
+            put(UInt32(sample.selectedIndex))
+            for value in sample.oldTargetMeans { put(value) }
+            for value in sample.targetActions { put(value) }
+            put(sample.reward)
+            put(sample.done)
+            put(sample.won)
+            for candidate in sample.candidateInputs {
+                for value in candidate { put(value) }
+            }
+            for value in sample.oldScores { put(value) }
+        }
+        do {
+            try data.write(to: URL(fileURLWithPath: path))
+            return true
+        } catch {
+            print("could not write \(path): \(error)")
+            return false
+        }
+    }
+
+    static func ppoModelPath(for shooterPath: String) -> String {
+        shooterPath.hasSuffix(".bin")
+            ? String(shooterPath.dropLast(4)) + "-model.bin" : shooterPath + "-model.bin"
+    }
+
+    /// Collects the learner Model and Shooter on-policy trajectories against the **Exact** player. The
+    /// Decider handles turn-taking; Model samples a candidate and cue-ball target; Shooter samples the
+    /// stroke for that request. Exact is the environment's opponent, not a label.
+    static func exportPPO(path: String, options: Options) -> Int32 {
+        guard let deciderPath = options.deciderPath else {
+            print("--ai-export-ppo needs --decider <the current all-decisions model>")
+            return 2
+        }
+        guard let decision = LearnedPolicy.loadEverything(path: deciderPath, describe: false) else {
+            print("could not load the PPO Decider at \(deciderPath)")
+            return 2
+        }
+        guard let modelPath = options.candidatePolicyPath, let shooterPath = options.shooterPath else {
+            print("--ai-export-ppo needs loadable --candidate-policy and --shooter models")
+            return 2
+        }
+        let started = Date()
+        var samples: [PPOSampleRow] = []
+        var modelSamples: [PPOModelSampleRow] = []
+        var learnerWins = 0, exactWins = 0, unfinished = 0
+        let modelTemperature = 2.0
+        let targetSigma = 0.5
+        let aimSigma = 0.5 * Double.pi / 180
+        let powerSigma = 0.4
+        let spinSigma = 0.25
+        let liftSigma = 0.4
+        for frame in 0..<options.frames {
+            let driver = FrameDriver(playerNames: ["A", "B"])
+            let learnerSeat = frame % 2
+            let exactSeat = 1 - learnerSeat
+            driver.game.decideTheDraw = { learnerSeat }
+            loadTheStart(of: frame, into: driver, options: options)
+            var random = SeededRandom(seed: options.seed &+ UInt64(frame) &* 104_729)
+            let unit: () -> Double = { random.unit() }
+            var spareNormal: Double?
+            let normal: () -> Double = {
+                if let spare = spareNormal {
+                    spareNormal = nil
+                    return spare
+                }
+                let first = max(1e-12, unit())
+                let second = unit()
+                let radius = sqrt(-2 * log(first))
+                let angle = 2 * Double.pi * second
+                spareNormal = radius * sin(angle)
+                return radius * cos(angle)
+            }
+            guard let sampledShooter = LearnedPolicy.loadShooterSampled(
+                path: shooterPath, aimSigma: aimSigma, powerSigma: powerSigma,
+                spinSigma: spinSigma, liftSigma: liftSigma, normal: normal
+            ) else {
+                print("could not load the PPO Shooter at \(shooterPath)")
+                return 2
+            }
+            guard let sampledModel = LearnedPolicy.loadShooterTargetSampled(
+                path: modelPath, temperature: modelTemperature, targetSigma: targetSigma,
+                uniform: unit, normal: normal
+            ) else {
+                print("could not load the PPO Model at \(modelPath)")
+                return 2
+            }
+
+            var pending: LearnedPolicy.PPOShotSample?
+            var pendingModel: LearnedPolicy.PPOModelSample?
+            let learner = ComputerPlayer(playerIndex: learnerSeat, difficulty: .exact)
+            learner.decideEverything = decision
+            learner.shotTargetPolicy = { situation, candidates in
+                pendingModel = sampledModel(situation, candidates)
+                return pendingModel?.request
+            }
+            learner.shooterPolicy = { situation, request in
+                pending = sampledShooter(situation, request)
+                return pending?.shot
+            }
+            learner.aimError = options.selfPlayAimError
+            learner.aimErrorSource = unit
+            learner.decideTheDraw = { learnerSeat }
+
+            let exact = ComputerPlayer(playerIndex: exactSeat, difficulty: .exact)
+            exact.aimError = 0
+            exact.decideTheDraw = { learnerSeat }
+
+            var latestRow: Int?
+            var decisions = 0
+            var shots = 0
+            while !driver.game.state.frameOver, decisions < 900 {
+                let who = driver.game.state.currentPlayer
+                let before = driver.game.state.scores
+                if who == learnerSeat {
+                    pending = nil
+                    pendingModel = nil
+                    let action = learner.nextAction(for: driver)
+                    let applied = ComputerMatch.apply(action, to: driver)
+                    if case .shoot = action, let chosen = pending, let modelChoice = pendingModel {
+                        let after = driver.game.state.scores
+                        let swing = (after[learnerSeat] - before[learnerSeat])
+                            - (after[exactSeat] - before[exactSeat])
+                        var positional = 0.0
+                        let targetBall: Int?
+                        if case .pot(let ball, _, _) = modelChoice.request.candidate.intent {
+                            targetBall = ball
+                        } else {
+                            targetBall = nil
+                        }
+                        let potted = targetBall.map {
+                            driver.lastStroke?.potted.contains($0) ?? false
+                        } ?? false
+                        if potted {
+                            let target = modelChoice.request.cueBallTarget
+                            let error = driver.game.state.ballPositions[BallID.cue]?
+                                .distance(to: target) ?? 4000
+                            positional += 0.5 + 1.5 * (1 - min(1, error / 1500))
+                        }
+                        if driver.lastResult?.foul != nil { positional -= 0.75 }
+                        if driver.lastStroke?.cueBallPotted == true { positional -= 1.0 }
+                        if driver.game.state.currentPlayer == learnerSeat {
+                            positional += 0.5 * min(1, learner.opportunity(in: driver.game.state))
+                        }
+                        let reward = Float(Double(swing) / 10.0 + positional)
+                        samples.append(PPOSampleRow(
+                            inputs: chosen.inputs, oldMeans: chosen.oldMeans,
+                            actions: chosen.actions,
+                            reward: reward, done: 0, won: 0))
+                        modelSamples.append(PPOModelSampleRow(
+                            candidateInputs: modelChoice.candidateInputs,
+                            oldScores: modelChoice.oldScores,
+                            selectedIndex: modelChoice.selectedIndex,
+                            oldTargetMeans: modelChoice.oldTargetMeans,
+                            targetActions: modelChoice.targetActions,
+                            reward: reward, done: 0, won: 0))
+                        latestRow = samples.count - 1
+                        shots += 1
+                    }
+                    guard applied else {
+                        if let latestRow {
+                            samples[latestRow].done = 1
+                            modelSamples[latestRow].done = 1
+                        }
+                        break
+                    }
+                } else {
+                    let action = exact.nextAction(for: driver)
+                    let applied = ComputerMatch.apply(action, to: driver)
+                    let after = driver.game.state.scores
+                    if let latestRow {
+                        let swing = (after[learnerSeat] - before[learnerSeat])
+                            - (after[exactSeat] - before[exactSeat])
+                        let reward = Float(Double(swing) / 10.0)
+                        samples[latestRow].reward += reward
+                        modelSamples[latestRow].reward += reward
+                    }
+                    guard applied else { break }
+                }
+                decisions += 1
+            }
+
+            let winner = driver.game.state.winner
+            if let latestRow {
+                samples[latestRow].done = 1
+                modelSamples[latestRow].done = 1
+                if winner == learnerSeat {
+                    samples[latestRow].reward += 1
+                    samples[latestRow].won = 1
+                    modelSamples[latestRow].reward += 1
+                    modelSamples[latestRow].won = 1
+                } else if winner == exactSeat {
+                    samples[latestRow].reward -= 1
+                    modelSamples[latestRow].reward -= 1
+                }
+            }
+            if winner == learnerSeat {
+                learnerWins += 1
+            } else if winner == exactSeat {
+                exactWins += 1
+            } else {
+                unfinished += 1
+                if let latestRow {
+                    samples[latestRow].done = 0
+                    modelSamples[latestRow].done = 0
+                }
+            }
+            if options.verbose {
+                let scores = driver.game.state.scores
+                print("  PPO frame \(frame + 1) of \(options.frames): Exact in seat "
+                      + "\(exactSeat == 0 ? "A" : "B"), \(scores[0])–\(scores[1]), "
+                      + "\(winner == learnerSeat ? "learner" : winner == exactSeat ? "Exact" : "unfinished"), "
+                      + "\(shots) learner shots, \(samples.count) transitions, "
+                      + "\(String(format: "%.0f", Date().timeIntervalSince(started))) s")
+            }
+        }
+        guard writePPOSamples(samples, to: path) else { return 1 }
+        let modelPathOut = ppoModelPath(for: path)
+        guard writePPOModelSamples(modelSamples, to: modelPathOut) else { return 1 }
+        print("wrote \(samples.count) on-policy Model+Shooter transitions to \(path) and "
+              + "\(modelPathOut); "
+              + "learner \(learnerWins), Exact \(exactWins), unfinished \(unfinished)")
+        return samples.isEmpty ? 1 : 0
+    }
+
+    /// Collect Shooter-only PPO transitions from fixed potting drills. The Decider is not consulted at all;
+    /// the Model supplies a configurable share of the geometry/target requests and is otherwise frozen in the
+    /// background, with the drill's Exact proposal fixing the request. Every drill is one physical stroke and
+    /// one complete transition, which removes the opponent and administrative turns of a whole frame.
+    static func exportPPODrills(path: String, options: Options) -> Int32 {
+        guard let drillPath = options.ppoDrillPath else {
+            print("--ai-export-ppo-drills needs --ppo-drills <drill file>")
+            return 2
+        }
+        guard let modelPath = options.candidatePolicyPath, let shooterPath = options.shooterPath else {
+            print("--ai-export-ppo-drills needs --candidate-policy and --shooter")
+            return 2
+        }
+        let drills: AccuracyDrillFile
+        do {
+            let data = try Data(contentsOf: URL(fileURLWithPath: drillPath))
+            drills = try JSONDecoder().decode(AccuracyDrillFile.self, from: data)
+        } catch {
+            print("could not read PPO drills from \(drillPath): \(error)")
+            return 2
+        }
+        guard !drills.drills.isEmpty else {
+            print("the PPO drill file has no shots")
+            return 2
+        }
+
+        var random = SeededRandom(seed: options.seed)
+        let unit: () -> Double = { random.unit() }
+        var spareNormal: Double?
+        let normal: () -> Double = {
+            if let spare = spareNormal {
+                spareNormal = nil
+                return spare
+            }
+            let first = max(1e-12, unit())
+            let second = unit()
+            let radius = sqrt(-2 * log(first))
+            let angle = 2 * Double.pi * second
+            spareNormal = radius * sin(angle)
+            return radius * cos(angle)
+        }
+        guard let sampledShooter = LearnedPolicy.loadShooterSampled(
+            path: shooterPath, aimSigma: 0.5 * Double.pi / 180, powerSigma: 0.4,
+            spinSigma: 0.25, liftSigma: 0.4, normal: normal
+        ), let sampledModel = LearnedPolicy.loadShooterTargetSampled(
+            path: modelPath, temperature: 2, targetSigma: 0.5, uniform: unit, normal: normal
+        ) else {
+            print("could not load the frozen Model or Shooter for the drill rollout")
+            return 2
+        }
+
+        let started = Date()
+        var samples: [PPOSampleRow] = []
+        var exactRequests = 0, modelRequests = 0, skipped = 0, targetPots = 0
+        for passIndex in 0..<options.drillRepeats {
+            for (index, drill) in drills.drills.enumerated() {
+                let driver = FrameDriver(playerNames: ["A", "B"])
+                driver.game.decideTheDraw = { 0 }
+                driver.load(state(from: drill))
+                let player = ComputerPlayer(playerIndex: 0, difficulty: .exact)
+                player.aimError = options.selfPlayAimError
+                player.aimErrorSource = unit
+
+                let useModel = unit() < options.ppoDrillModelShare
+                var request: Shooter.Request?
+                var sampled: LearnedPolicy.PPOShotSample?
+                player.shotTargetPolicy = { situation, candidates in
+                    if useModel {
+                        modelRequests += 1
+                        request = sampledModel(situation, candidates)?.request
+                        return request
+                    }
+                    guard let target = drill.cueBallTarget,
+                          let pocket = PocketID(rawValue: drill.targetPocket) else { return nil }
+                    let matches = candidates.filter {
+                        guard case .pot(let ball, let candidatePocket, _) = $0.intent else { return false }
+                        return ball == drill.targetBall && candidatePocket == pocket
+                    }
+                    guard let candidate = matches.min(by: {
+                        ShotGeometry.angleBetween($0.shot.angle, drill.teacherShot.angle)
+                            < ShotGeometry.angleBetween($1.shot.angle, drill.teacherShot.angle)
+                    }) else { return nil }
+                    exactRequests += 1
+                    request = Shooter.Request(candidate: candidate,
+                                              cueBallTarget: Vec2(target.x, target.y))
+                    return request
+                }
+                player.shooterPolicy = { situation, shotRequest in
+                    sampled = sampledShooter(situation, shotRequest)
+                    return sampled?.shot
+                }
+
+                let action = player.nextAction(for: driver)
+                guard case .shoot = action, let chosen = sampled, let chosenRequest = request,
+                      ComputerMatch.apply(action, to: driver) else {
+                    skipped += 1
+                    continue
+                }
+
+                let targetBall: Int?
+                if case .pot(let ball, _, _) = chosenRequest.candidate.intent {
+                    targetBall = ball
+                } else {
+                    targetBall = nil
+                }
+                let potted = targetBall.map {
+                    driver.lastStroke?.potted.contains($0) ?? false
+                } ?? false
+                let firstContact = targetBall.map {
+                    driver.lastStroke?.firstContacts == [$0]
+                } ?? false
+                let foul = driver.lastResult?.foul != nil
+                let cuePotted = driver.lastStroke?.cueBallPotted == true
+                let points = driver.lastResult?.pointsScored ?? 0
+
+                // A one-shot drill is its own episode. The reward keeps the same shape as the full-frame
+                // environment: the shot's points, the value of carrying out the requested position, and
+                // explicit charges for a miss, a foul and the cue ball going down.
+                var reward = Double(points) / 10
+                if potted {
+                    let error = driver.game.state.ballPositions[BallID.cue]?
+                        .distance(to: chosenRequest.cueBallTarget) ?? 4000
+                    reward += 0.5 + 1.5 * (1 - min(1, error / 1500))
+                    if firstContact { reward += 0.15 }
+                } else {
+                    reward -= 0.25
+                }
+                if foul { reward -= 0.75 }
+                if cuePotted { reward -= 1 }
+
+                samples.append(PPOSampleRow(
+                    inputs: chosen.inputs, oldMeans: chosen.oldMeans, actions: chosen.actions,
+                    reward: Float(reward), done: 1, won: potted ? 1 : 0))
+                if potted { targetPots += 1 }
+                if options.verbose, (index + 1) % 40 == 0 {
+                    print("  drill \(passIndex + 1).\(index + 1): \(samples.count) transitions, "
+                          + "\(targetPots) target pots, "
+                          + "\(String(format: "%.0f", Date().timeIntervalSince(started))) s")
+                }
+            }
+        }
+        guard writePPOSamples(samples, to: path) else { return 1 }
+        print("wrote \(samples.count) Shooter drill transitions to \(path); "
+              + "\(exactRequests) Exact requests, \(modelRequests) Model requests, "
+              + "\(targetPots) target pots, \(skipped) skipped; Decider and Model are frozen")
+        return samples.isEmpty ? 1 : 0
+    }
+
     /// **Self-play**, every decision: the network plays itself and the Hard player labels each position the
     /// network actually visits, including the administrative ones.
     static func selfPlayEverything(path: String, options: Options) -> Int32 {
@@ -604,7 +1680,7 @@ enum ComputerOpponent {
                             ComputerPlayer(playerIndex: 1, difficulty: .hard)]
             for player in learners {
                 player.decideEverything = decision
-                player.aimError = ComputerOpponent.selfPlayAimError
+                player.aimError = options.selfPlayAimError
                 player.decideTheDraw = { frame % 2 }
             }
             for teacher in teachers {
@@ -656,12 +1732,11 @@ enum ComputerOpponent {
             print("--ai-selfplay-wins needs --decider <a decision model that loads>")
             return 2
         }
-        let shotPolicy = options.candidatePolicyPath.flatMap {
-            LearnedPolicy.loadCandidate(path: $0, describe: false)
-        }
+        let shotModels = loadShotModels(options.candidatePolicyPath,
+                                        shooterPath: options.shooterPath, describe: false)
         let start = Date()
         print(String(format: "self-play cue action: σ %.2f° of aim error on every shot",
-                     ComputerOpponent.selfPlayAimError * 180 / .pi))
+                     options.selfPlayAimErrorDegrees))
         var samples: [AllPolicySample] = []
         var candidateSamples: [CandidateSample] = []
         var wins = [0, 0]
@@ -681,8 +1756,10 @@ enum ComputerOpponent {
             let players = (0...1).map { seat -> ComputerPlayer in
                 let player = ComputerPlayer(playerIndex: seat, difficulty: options.difficulty)
                 player.decideEverything = decision
-                player.shotPolicy = shotPolicy
-                player.aimError = ComputerOpponent.selfPlayAimError
+                player.shotTargetPolicy = shotModels.target
+                player.shooterPolicy = shotModels.shooter
+                player.shotPolicy = shotModels.legacy
+                player.aimError = options.selfPlayAimError
                 player.aimErrorSource = unit
                 player.decideTheDraw = { frame % 2 }
                 return player
@@ -695,6 +1772,7 @@ enum ComputerOpponent {
                 let who = driver.game.state.currentPlayer
                 let situation = players[who].policySituation(for: driver)
                 let action = players[who].nextAction(for: driver)
+                var targetRows: Range<Int>?
                 if !options.measureOnly {
                     if let label = policyAction(action) {
                         samples.append(AllPolicySample(inputs: situation.values,
@@ -714,18 +1792,28 @@ enum ComputerOpponent {
                                 let cost = ShotGeometry.angleBetween(candidate.shot.angle, shot.angle)
                                 if cost < bestCost { bestCost = cost; bestIndex = index }
                             }
-                            let target = policyLabels(shot)
+                            let shotTarget = policyLabels(shot)
+                            let first = candidateSamples.count
                             for (index, candidate) in candidates.enumerated() {
                                 candidateSamples.append(CandidateSample(
                                     inputs: situation.candidateValues(candidate),
-                                    label: index == bestIndex ? 1 : 0, shot: target))
+                                    label: index == bestIndex ? 1 : 0,
+                                    target: [0, 0], shot: shotTarget))
                                 frameCandidates.append((candidateSamples.count - 1, who))
                             }
+                            targetRows = first..<candidateSamples.count
                         }
                     }
                 }
                 decisions += 1
-                guard ComputerMatch.apply(action, to: driver) else { break }
+                let applied = ComputerMatch.apply(action, to: driver)
+                if applied, case .shoot = action, let targetRows {
+                    let cue = driver.game.state.ballPositions[BallID.cue]
+                        ?? Vec2(Table.length / 2, Table.centreY)
+                    let target = [Float(cue.x / Table.length), Float(cue.y / Table.width)]
+                    for index in targetRows { candidateSamples[index].target = target }
+                }
+                guard applied else { break }
                 if case .shoot = action, let index = frameSamples.last?.index {
                     samples[index].points = Float(driver.lastResult?.pointsScored ?? 0)
                     samples[index].foul = driver.lastResult?.foul != nil ? 1 : 0
@@ -811,9 +1899,8 @@ enum ComputerOpponent {
             print("--ai-match needs two decision models that load")
             return 2
         }
-        let shotPolicy = options.candidatePolicyPath.flatMap {
-            LearnedPolicy.loadCandidate(path: $0, describe: false)
-        }
+        let shotModels = loadShotModels(options.candidatePolicyPath,
+                                        shooterPath: options.shooterPath, describe: false)
         // Which model is which side of the match, up front: the frame lines and the result use A and B, and
         // a result means nothing without knowing which file was A.
         print("A: \(first)")
@@ -822,6 +1909,8 @@ enum ComputerOpponent {
         if let shotPath = options.candidatePolicyPath {
             print("both sides play the stroke from \(shotPath)")
         }
+        print(String(format: "self-play cue action: σ %.2f° of aim error on every shot",
+                     options.selfPlayAimErrorDegrees))
         var wins = [0, 0]
         var points = [0, 0]
         var highestBreaks = [0, 0]
@@ -839,10 +1928,12 @@ enum ComputerOpponent {
             let models = aSeat == 0 ? [a, b] : [b, a]
             let players = (0...1).map { seat -> ComputerPlayer in
                 let player = ComputerPlayer(playerIndex: seat, difficulty: options.difficulty)
-                player.aimError = ComputerOpponent.selfPlayAimError
+                player.aimError = options.selfPlayAimError
                 player.aimErrorSource = unit
                 player.decideEverything = models[seat]
-                player.shotPolicy = shotPolicy
+                player.shotTargetPolicy = shotModels.target
+                player.shooterPolicy = shotModels.shooter
+                player.shotPolicy = shotModels.legacy
                 player.decideTheDraw = { frame % 2 }
                 return player
             }
@@ -897,6 +1988,99 @@ enum ComputerOpponent {
             writeReport(report, to: reportPath)
             // A report is a measurement: the caller is an evolution loop, where losing is an answer and
             // not a failed command. Without a report the old acceptance semantics stay.
+            return 0
+        }
+        return wins[1] > wins[0] ? 1 : 0
+    }
+
+    private struct VersionStack {
+        var name: String
+        var decider: (PolicySituation) -> ComputerPlayer.Action?
+        var target: ((PolicySituation, [ShotCandidate]) -> Shooter.Request?)?
+        var shooter: Shooter.Policy?
+        var legacy: ((PolicySituation, [ShotCandidate]) -> Shot?)?
+    }
+
+    private static func loadVersion(_ path: String) -> VersionStack? {
+        let folder = URL(fileURLWithPath: path)
+        guard let decider = LearnedPolicy.loadEverything(
+            path: folder.appendingPathComponent("Decider.mlmodelc").path, describe: false
+        ) else { return nil }
+        let model = folder.appendingPathComponent("Model.mlmodelc").path
+        let shooter = folder.appendingPathComponent("Shooter.mlmodelc").path
+        let models = loadShotModels(model, shooterPath: shooter, describe: false)
+        guard models.legacy != nil || (models.target != nil && models.shooter != nil) else {
+            return nil
+        }
+        return VersionStack(name: folder.lastPathComponent, decider: decider,
+                            target: models.target, shooter: models.shooter, legacy: models.legacy)
+    }
+
+    /// Plays two complete saved stacks against each other. Unlike `--ai-match`, each side keeps its own
+    /// Decider, Model and Shooter; the report compares frames won and each version's highest break.
+    static func playVersionsMatch(first: String, second: String, options: Options) -> Int32 {
+        guard let a = loadVersion(first), let b = loadVersion(second) else {
+            print("--ai-match-versions needs two folders containing loadable Decider and shot networks")
+            return 2
+        }
+        print("A: \(a.name)")
+        print("B: \(b.name)")
+        print(String(format: "aim fluctuation: σ %.3f° on every shot",
+                     options.selfPlayAimErrorDegrees))
+        var wins = [0, 0], points = [0, 0], breaks = [0, 0]
+        var frames: [[String: Any]] = []
+        var unfinished = 0
+        for index in 0..<options.frames {
+            let driver = FrameDriver(playerNames: [a.name, b.name])
+            loadTheStart(of: index, into: driver, options: options)
+            let aSeat = index % 2
+            let stacks = aSeat == 0 ? [a, b] : [b, a]
+            var random = SeededRandom(seed: options.seed &+ UInt64(index) &* 104_729)
+            let unit: () -> Double = { random.unit() }
+            let players = (0...1).map { seat -> ComputerPlayer in
+                let stack = stacks[seat]
+                let player = ComputerPlayer(playerIndex: seat, difficulty: options.difficulty)
+                player.decideEverything = stack.decider
+                player.shotTargetPolicy = stack.target
+                player.shooterPolicy = stack.shooter
+                player.shotPolicy = stack.legacy
+                player.aimError = options.selfPlayAimError
+                player.aimErrorSource = unit
+                player.decideTheDraw = { index % 2 }
+                return player
+            }
+            var decisions = 0
+            while !driver.game.state.frameOver, decisions < 900 {
+                let who = driver.game.state.currentPlayer
+                let action = players[who].nextAction(for: driver)
+                decisions += 1
+                guard ComputerMatch.apply(action, to: driver) else { break }
+            }
+            let state = driver.game.state
+            let scores = aSeat == 0 ? state.scores : [state.scores[1], state.scores[0]]
+            let frameBreaks = (0...1).map { state.players[$0].highestBreak }
+            let orderedBreaks = aSeat == 0 ? frameBreaks : [frameBreaks[1], frameBreaks[0]]
+            for side in 0...1 {
+                points[side] += scores[side]
+                breaks[side] = max(breaks[side], orderedBreaks[side])
+            }
+            let winner = state.winner.map { $0 == aSeat ? "A" : "B" }
+            if let winner { wins[winner == "A" ? 0 : 1] += 1 } else { unfinished += 1 }
+            frames.append(["index": index + 1, "scores": scores,
+                           "breaks": orderedBreaks,
+                           "winner": winner as Any? ?? NSNull(),
+                           "decisions": decisions, "finished": state.frameOver])
+            print("  frame \(index + 1): \(scores[0])–\(scores[1]), "
+                  + "\(winner ?? "unfinished"), breaks \(orderedBreaks[0]) and \(orderedBreaks[1])")
+        }
+        print("versions won  A \(wins[0])–\(wins[1]) B")
+        print("highest break A \(breaks[0]), B \(breaks[1])")
+        if let reportPath = options.reportPath {
+            writeReport([
+                "mode": "version-match", "a": a.name, "b": b.name, "frames": frames,
+                "summary": ["frames": options.frames, "wins": wins, "breaks": breaks,
+                            "points": points, "unfinished": unfinished],
+            ], to: reportPath)
             return 0
         }
         return wins[1] > wins[0] ? 1 : 0
@@ -1002,18 +2186,49 @@ enum ComputerOpponent {
         /// A learned policy that makes **every** decision — the stroke, the placement, the colour, the
         /// free ball and the answers after a foul: `--decider <model>`.
         var deciderPath: String?
+        /// The aim fluctuation a **self-play** round plays with, in degrees: `--selfplay-error`. The
+        /// default is the 0.03° the self-play data has always used; evolution can ask for another.
+        var selfPlayAimErrorDegrees: Double = ComputerOpponent.selfPlayAimError * 180 / Double.pi
+        var selfPlayAimError: Double { max(0, selfPlayAimErrorDegrees) * Double.pi / 180 }
+        /// Aim error for fixed accuracy drills. Zero measures the shot model cleanly; the drill report
+        /// can be repeated with a small value to check robustness.
+        var accuracyErrorDegrees: Double = 0
+        /// How a newly built accuracy drill file is labelled: a mixed set, or wholly training/validation
+        /// when the studio builds two independent files with different seeds.
+        var drillSplit = "mixed"
+        /// A fixed drill file used by `--ai-export-ppo-drills`.
+        var ppoDrillPath: String?
+        /// The share of drill samples whose geometry and cue-ball target come from the frozen Model rather
+        /// than the Exact teacher's drill. The rest keep the drill's proposed shot and target.
+        var ppoDrillModelShare = 0.2
+        /// How many passes a Shooter-PPO drill export makes over its fixed drill file.
+        var drillRepeats = 1
+        /// Build spin-rich drills: each retained shot must use substantial side, vertical or combined
+        /// spin, pot the required ball and leave a cue-ball destination.
+        var spinRichDrills = false
         /// A learned policy **over the proposed shots**: `--candidate-policy <model>`. The geometry supplies
-        /// the candidates; the network ranks them and gives the stroke.
+        /// the candidates; the network ranks them and gives the cue-ball target.
         var candidatePolicyPath: String?
+        /// The neural Shooter that turns Model's chosen geometry and target into a stroke:
+        /// `--shooter <model>`. When omitted, `Shooter2.mlmodelc` beside the Model is used.
+        var shooterPath: String?
         /// Where a headless run writes its machine-readable measurement — frames, points, breaks, decisions.
         /// A match with a report is a measurement, so losing does not make the command fail.
         var reportPath: String?
         /// Whether a self-play round should measure only, without collecting or writing training data. The
         /// evolution loop asks the same frames for their breaks and points, not for another dataset.
         var measureOnly = false
+        /// Studio test frames are diagnostics after training. An unfinished or stuck frame should be
+        /// reported, but it must not discard the trained models before they can be saved as a version.
+        var allowTrouble = false
         /// Whether the teacher's tuning also tries aim offsets, so that swerve shots are labelled with the
         /// line they actually have to be aimed along: `--aim-sweep`.
         var aimSweep = false
+        /// Whether exported candidate positions are the focused throat/jaw set rather than whole frames.
+        var throatPositions = false
+        /// Advanced positional data adds stronger side-spin and combined draw/follow variants likely to
+        /// send the cue ball into one or more cushions.
+        var positionCushion = false
         /// How many frames `--ai-export-policy` and `--ai-selfplay` should play.
         var frames = 10
         /// How far off the line the computer's cue goes, in degrees. Nothing means **the difficulty's
@@ -1064,8 +2279,34 @@ enum ComputerOpponent {
             policyPath = ComputerOpponent.argument("--policy", in: arguments)
             deciderPath = ComputerOpponent.argument("--decider", in: arguments)
             candidatePolicyPath = ComputerOpponent.argument("--candidate-policy", in: arguments)
+            shooterPath = ComputerOpponent.argument("--shooter", in: arguments)
             reportPath = ComputerOpponent.argument("--report", in: arguments)
             measureOnly = arguments.contains("--measure-only")
+            allowTrouble = arguments.contains("--allow-trouble")
+            throatPositions = arguments.contains("--throat-positions")
+            positionCushion = arguments.contains("--position-cushion")
+            if let value = ComputerOpponent.argument("--selfplay-error", in: arguments),
+               let degrees = Double(value) {
+                selfPlayAimErrorDegrees = max(0, degrees)
+            }
+            if let value = ComputerOpponent.argument("--accuracy-error", in: arguments),
+               let degrees = Double(value) {
+                accuracyErrorDegrees = max(0, degrees)
+            }
+            if let value = ComputerOpponent.argument("--drill-split", in: arguments),
+               ["mixed", "train", "validation"].contains(value) {
+                drillSplit = value
+            }
+            ppoDrillPath = ComputerOpponent.argument("--ppo-drills", in: arguments)
+            if let value = ComputerOpponent.argument("--ppo-drill-model-share", in: arguments),
+               let share = Double(value) {
+                ppoDrillModelShare = max(0, min(1, share))
+            }
+            if let value = ComputerOpponent.argument("--drill-repeats", in: arguments),
+               let count = Int(value) {
+                drillRepeats = max(1, count)
+            }
+            spinRichDrills = arguments.contains("--spin-rich-drills")
             aimSweep = arguments.contains("--aim-sweep")
             if let value = ComputerOpponent.argument("--frames", in: arguments), let n = Int(value) {
                 frames = max(1, n)
@@ -1646,6 +2887,10 @@ enum ComputerOpponent {
         check(scene.theGameModeOnScreen.contains("Exact")
                 && scene.theGameModeOnScreen.contains("Deep Learned: On"),
               "the mode is on the screen (\(scene.theGameModeOnScreen))")
+        if let version = Models.deployedVersionLabel {
+            check(scene.theGameModeOnScreen.contains(version),
+                  "the deployed network version is on the screen (\(scene.theGameModeOnScreen))")
+        }
         step(8)
         print("deep learned: on — the computer's last decision: \(scene.theComputerPlan)")
         if scene.deepLearnedIsOn { scene.toggleDeepLearning() }

@@ -1,0 +1,147 @@
+
+=== Creating the measurement folder ===
+$ /bin/mkdir -p /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/version-measurement
+
+=== Building independent Exact-labelled drills ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/build/Snooker.app/Contents/MacOS/Snooker --ai-build-accuracy-drills /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/version-measurement/measurement-drills.json --exact --frames 120 --reds 15 --seed 1 --drill-split validation
+  drill 1 of 120: target 7 into topLeft, power 0.15, side +0.35, vertical +0.00
+  drill 2 of 120: target 5 into bottomLeft, power 0.26, side +0.00, vertical +0.35
+  drill 3 of 120: target 12 into bottomLeft, power 0.25, side +0.00, vertical +0.35
+  drill 4 of 120: target 5 into topRight, power 0.12, side +0.35, vertical +0.00
+  drill 5 of 120: target 19 into bottomMiddle, power 0.21, side +0.00, vertical -0.25
+  drill 6 of 120: target 3 into topRight, power 0.42, side +0.00, vertical +0.35
+  drill 7 of 120: target 6 into topLeft, power 0.37, side +0.00, vertical -0.60
+  drill 8 of 120: target 1 into topRight, power 0.39, side +0.00, vertical +0.00
+  drill 9 of 120: target 10 into bottomMiddle, power 0.20, side +0.00, vertical +0.35
+  drill 10 of 120: target 5 into topLeft, power 0.14, side +0.35, vertical +0.35
+  drill 11 of 120: target 13 into bottomLeft, power 0.42, side +0.00, vertical +0.00
+  drill 12 of 120: target 1 into topRight, power 0.15, side +0.35, vertical +0.35
+  drill 13 of 120: target 3 into topRight, power 0.20, side +0.00, vertical +0.00
+  drill 14 of 120: target 17 into topLeft, power 0.18, side -0.35, vertical +0.00
+  drill 15 of 120: target 14 into topRight, power 0.21, side +0.00, vertical +0.00
+  drill 16 of 120: target 20 into topRight, power 0.15, side +0.00, vertical +0.35
+  drill 17 of 120: target 3 into topMiddle, power 0.32, side +0.00, vertical +0.00
+  drill 18 of 120: target 21 into bottomMiddle, power 0.12, side +0.00, vertical +0.00
+  drill 19 of 120: target 7 into topLeft, power 0.27, side +0.00, vertical +0.00
+  drill 20 of 120: target 21 into topRight, power 0.12, side +0.00, vertical +0.00
+  drill 21 of 120: target 12 into bottomRight, power 0.17, side +0.00, vertical +0.35
+  drill 22 of 120: target 2 into bottomMiddle, power 0.21, side +0.00, vertical -0.25
+  drill 23 of 120: target 6 into topLeft, power 0.14, side +0.00, vertical +0.00
+  drill 24 of 120: target 6 into topRight, power 0.35, side +0.00, vertical +0.35
+  drill 25 of 120: target 1 into topRight, power 0.36, side +0.00, vertical +0.35
+  drill 26 of 120: target 2 into bottomMiddle, power 0.19, side +0.00, vertical +0.35
+  drill 27 of 120: target 1 into bottomLeft, power 0.34, side +0.00, vertical -0.25
+  drill 28 of 120: target 6 into topLeft, power 0.19, side +0.00, vertical +0.35
+  drill 29 of 120: target 2 into topLeft, power 0.14, side +0.00, vertical +0.00
+  drill 30 of 120: target 4 into topRight, power 0.21, side +0.00, vertical +0.35
+  drill 31 of 120: target 6 into bottomMiddle, power 0.23, side +0.00, vertical +0.35
+  drill 32 of 120: target 1 into topLeft, power 0.24, side +0.00, vertical +0.35
+  drill 33 of 120: target 2 into topLeft, power 0.12, side +0.35, vertical +0.35
+  drill 34 of 120: target 4 into bottomRight, power 0.19, side +0.00, vertical +0.00
+  drill 35 of 120: target 8 into topRight, power 0.12, side -0.35, vertical +0.35
+  drill 36 of 120: target 3 into topRight, power 0.39, side +0.00, vertical +0.35
+  drill 37 of 120: target 19 into bottomMiddle, power 0.13, side +0.00, vertical -0.25
+  drill 38 of 120: target 10 into topRight, power 0.21, side +0.35, vertical +0.35
+  drill 39 of 120: target 3 into topRight, power 0.36, side +0.00, vertical +0.35
+  drill 40 of 120: target 1 into topLeft, power 0.16, side +0.00, vertical +0.35
+  drill 41 of 120: target 21 into topRight, power 0.12, side +0.00, vertical +0.00
+  drill 42 of 120: target 4 into bottomMiddle, power 0.44, side +0.00, vertical +0.35
+  drill 43 of 120: target 21 into topLeft, power 0.12, side +0.00, vertical +0.00
+  drill 44 of 120: target 17 into bottomMiddle, power 0.28, side +0.00, vertical -0.25
+  drill 45 of 120: target 5 into bottomMiddle, power 0.21, side +0.00, vertical -0.25
+  drill 46 of 120: target 13 into topMiddle, power 0.21, side +0.00, vertical +0.35
+  drill 47 of 120: target 1 into topLeft, power 0.12, side +0.00, vertical +0.35
+  drill 48 of 120: target 1 into bottomMiddle, power 0.66, side +0.00, vertical +0.00
+  drill 49 of 120: target 20 into topRight, power 0.12, side +0.00, vertical +0.35
+  drill 50 of 120: target 8 into bottomRight, power 0.15, side +0.00, vertical +0.00
+  drill 51 of 120: target 6 into bottomMiddle, power 0.25, side +0.00, vertical +0.35
+  drill 52 of 120: target 5 into bottomLeft, power 0.19, side +0.00, vertical +0.00
+  drill 53 of 120: target 2 into topRight, power 0.31, side +0.00, vertical +0.35
+  drill 54 of 120: target 1 into bottomMiddle, power 0.19, side +0.00, vertical +0.35
+  drill 55 of 120: target 18 into topMiddle, power 0.19, side +0.00, vertical +0.00
+  drill 56 of 120: target 4 into bottomLeft, power 0.33, side +0.00, vertical +0.00
+  drill 57 of 120: target 7 into bottomMiddle, power 0.13, side +0.00, vertical +0.35
+  drill 58 of 120: target 6 into topMiddle, power 0.16, side +0.00, vertical +0.00
+  drill 59 of 120: target 1 into topLeft, power 0.21, side +0.35, vertical +0.35
+  drill 60 of 120: target 8 into topRight, power 0.18, side +0.00, vertical +0.00
+  drill 61 of 120: target 2 into topRight, power 0.21, side +0.35, vertical +0.35
+  drill 62 of 120: target 1 into bottomMiddle, power 0.15, side +0.00, vertical +0.35
+  drill 63 of 120: target 21 into topLeft, power 0.19, side +0.00, vertical +0.00
+  drill 64 of 120: target 18 into topLeft, power 0.19, side -0.35, vertical +0.00
+  drill 65 of 120: target 5 into topMiddle, power 0.47, side +0.00, vertical +0.00
+  drill 66 of 120: target 6 into bottomLeft, power 0.33, side +0.00, vertical +0.35
+  drill 67 of 120: target 5 into topRight, power 0.13, side +0.35, vertical +0.00
+  drill 68 of 120: target 1 into bottomRight, power 0.18, side +0.00, vertical +0.00
+  drill 69 of 120: target 2 into topRight, power 0.23, side +0.00, vertical +0.35
+  drill 70 of 120: target 4 into topLeft, power 0.13, side +0.00, vertical +0.35
+  drill 71 of 120: target 1 into topRight, power 0.14, side +0.00, vertical +0.35
+  drill 72 of 120: target 1 into bottomMiddle, power 0.14, side +0.00, vertical +0.35
+  drill 73 of 120: target 19 into topRight, power 0.20, side +0.00, vertical +0.00
+  drill 74 of 120: target 3 into bottomMiddle, power 0.13, side +0.00, vertical +0.35
+  drill 75 of 120: target 12 into bottomMiddle, power 0.27, side +0.00, vertical +0.00
+  drill 76 of 120: target 1 into topLeft, power 0.19, side -0.35, vertical +0.00
+  drill 77 of 120: target 5 into topMiddle, power 0.34, side +0.00, vertical +0.35
+  drill 78 of 120: target 2 into topRight, power 0.21, side +0.00, vertical +0.00
+  drill 79 of 120: target 3 into bottomMiddle, power 0.13, side +0.00, vertical +0.00
+  drill 80 of 120: target 2 into topMiddle, power 0.14, side -0.35, vertical +0.00
+  drill 81 of 120: target 2 into bottomMiddle, power 0.16, side +0.00, vertical +0.35
+  drill 82 of 120: target 1 into topRight, power 0.19, side +0.35, vertical +0.35
+  drill 83 of 120: target 17 into bottomMiddle, power 0.18, side +0.00, vertical +0.00
+  drill 84 of 120: target 2 into topRight, power 0.14, side -0.35, vertical +0.00
+  drill 85 of 120: target 1 into bottomMiddle, power 0.57, side +0.00, vertical +0.00
+  drill 86 of 120: target 17 into bottomMiddle, power 0.17, side +0.00, vertical -0.25
+  drill 87 of 120: target 19 into topRight, power 0.28, side +0.00, vertical -0.25
+  drill 88 of 120: target 1 into topMiddle, power 0.20, side +0.00, vertical +0.35
+  drill 89 of 120: target 3 into bottomLeft, power 0.23, side +0.00, vertical +0.35
+  drill 90 of 120: target 5 into topLeft, power 0.13, side +0.00, vertical +0.35
+  drill 91 of 120: target 18 into topMiddle, power 0.36, side +0.00, vertical +0.35
+  drill 92 of 120: target 3 into bottomMiddle, power 0.14, side +0.00, vertical +0.35
+  drill 93 of 120: target 3 into topLeft, power 0.36, side +0.00, vertical -0.60
+  drill 94 of 120: target 1 into topLeft, power 0.14, side +0.35, vertical +0.00
+  drill 95 of 120: target 3 into topRight, power 0.19, side +0.00, vertical +0.35
+  drill 96 of 120: target 5 into bottomMiddle, power 0.19, side +0.00, vertical +0.00
+  drill 97 of 120: target 10 into topMiddle, power 0.51, side +0.00, vertical +0.00
+  drill 98 of 120: target 6 into topLeft, power 0.21, side +0.00, vertical +0.35
+  drill 99 of 120: target 1 into bottomLeft, power 0.69, side +0.00, vertical +0.00
+  drill 100 of 120: target 2 into bottomLeft, power 0.34, side +0.00, vertical -0.25
+  drill 101 of 120: target 6 into topLeft, power 0.12, side -0.35, vertical +0.35
+  drill 102 of 120: target 6 into topMiddle, power 0.20, side +0.00, vertical +0.00
+  drill 103 of 120: target 2 into bottomRight, power 0.47, side +0.00, vertical -0.25
+  drill 104 of 120: target 1 into bottomMiddle, power 0.22, side +0.00, vertical +0.35
+  drill 105 of 120: target 19 into topRight, power 0.23, side +0.00, vertical +0.35
+  drill 106 of 120: target 3 into topRight, power 0.53, side +0.00, vertical +0.00
+  drill 107 of 120: target 9 into bottomMiddle, power 0.17, side +0.00, vertical +0.00
+  drill 108 of 120: target 3 into topRight, power 0.21, side +0.00, vertical +0.35
+  drill 109 of 120: target 16 into topRight, power 0.28, side +0.00, vertical -0.25
+  drill 110 of 120: target 3 into bottomMiddle, power 0.32, side +0.00, vertical -0.25
+  drill 111 of 120: target 1 into bottomMiddle, power 0.31, side +0.00, vertical +0.00
+  drill 112 of 120: target 3 into topLeft, power 0.20, side +0.00, vertical +0.35
+  drill 113 of 120: target 2 into topRight, power 0.19, side +0.00, vertical +0.35
+  drill 114 of 120: target 12 into bottomMiddle, power 0.17, side +0.00, vertical +0.35
+  drill 115 of 120: target 1 into topLeft, power 0.36, side +0.00, vertical +0.00
+  drill 116 of 120: target 2 into topLeft, power 0.19, side -0.35, vertical +0.00
+  drill 117 of 120: target 2 into topRight, power 0.21, side +0.00, vertical +0.00
+  drill 118 of 120: target 1 into bottomRight, power 0.20, side +0.00, vertical -0.25
+  drill 119 of 120: target 4 into topLeft, power 0.13, side -0.35, vertical +0.35
+  drill 120 of 120: target 21 into topRight, power 0.12, side +0.00, vertical +0.00
+wrote 120 accuracy drills (0 training, 120 validation) to /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/version-measurement/measurement-drills.json
+
+=== Measuring v043-shooter-drill-ppo-v3-02 ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/build/Snooker.app/Contents/MacOS/Snooker --ai-accuracy /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/version-measurement/measurement-drills.json --shooter /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v043-shooter-drill-ppo-v3-02/Shooter.mlmodelc --accuracy-error 0.0 --report /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/version-measurement/measurement-accuracy.json
+accuracy: 83/120 target pots, 120 first contacts, 1 fouls over 120 drills
+
+=== Summarising potting, rules and positional control ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/bin/python /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/summarize_accuracy.py /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/version-measurement/measurement-accuracy.json --label v043-shooter-drill-ppo-v3-02 --output /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/version-measurement/measurement-summary.json
+measurement: v043-shooter-drill-ppo-v3-02
+  drills 120, attempts 120
+  target pots 83/120 (69.2%)
+  fouls       1/120 (0.8%)
+  cue in-off  1/120 (0.8%)
+  target error median 128.4 mm, p75 406.4 mm, p90 893.9 mm
+  within  26.25 mm: on table  13.3%, clean pot  12.5%
+  within     50 mm: on table  20.8%, clean pot  18.3%
+  within    100 mm: on table  41.7%, clean pot  35.0%
+  within    150 mm: on table  52.5%, clean pot  45.0%
+  within    250 mm: on table  63.3%, clean pot  54.2%
+
+*** Done ***

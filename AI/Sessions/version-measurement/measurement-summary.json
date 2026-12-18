@@ -1,0 +1,60 @@
+{
+  "label": "v043-shooter-drill-ppo-v3-02",
+  "report": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/version-measurement/measurement-accuracy.json",
+  "drills": 120,
+  "attempted": 120,
+  "positional": {
+    "cueBallInOffCount": 1,
+    "cueBallInOffRate": 0.008333333333333333,
+    "medianErrorMm": 128.384238125955,
+    "p75ErrorMm": 406.38035082868254,
+    "p90ErrorMm": 893.9332522739126,
+    "byRadius": {
+      "26.25": {
+        "radiusMm": 26.25,
+        "onTableCount": 16,
+        "onTableRate": 0.13333333333333333,
+        "cleanPotCount": 15,
+        "cleanPotRate": 0.125
+      },
+      "50": {
+        "radiusMm": 50.0,
+        "onTableCount": 25,
+        "onTableRate": 0.20833333333333334,
+        "cleanPotCount": 22,
+        "cleanPotRate": 0.18333333333333332
+      },
+      "100": {
+        "radiusMm": 100.0,
+        "onTableCount": 50,
+        "onTableRate": 0.4166666666666667,
+        "cleanPotCount": 42,
+        "cleanPotRate": 0.35
+      },
+      "150": {
+        "radiusMm": 150.0,
+        "onTableCount": 63,
+        "onTableRate": 0.525,
+        "cleanPotCount": 54,
+        "cleanPotRate": 0.45
+      },
+      "250": {
+        "radiusMm": 250.0,
+        "onTableCount": 76,
+        "onTableRate": 0.6333333333333333,
+        "cleanPotCount": 65,
+        "cleanPotRate": 0.5416666666666666
+      }
+    }
+  },
+  "potting": {
+    "firstContactCount": 120,
+    "firstContactRate": 1.0,
+    "targetPotCount": 83,
+    "targetPotRate": 0.6916666666666667
+  },
+  "rules": {
+    "foulCount": 1,
+    "foulRate": 0.008333333333333333
+  }
+}

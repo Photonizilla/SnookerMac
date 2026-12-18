@@ -3,6 +3,7 @@ import Metal
 import SceneKit
 import SnookerCore
 import SpriteKit
+import simd
 
 /// Renders the 3D view offscreen, so the table, the lighting and the player's eye can be
 /// inspected without opening a window:
@@ -354,12 +355,22 @@ enum Snapshots {
         print(String(format: "  cue away: player at (%.0f, %.0f), clear of the table: %@",
                      driver.playerPosition.x, driver.playerPosition.y,
                      (PlayerWalk.isClearOfTheTable(driver.playerPosition) ? "yes" : "NO") as NSString))
-        // Walk at the table a frame at a time, the way the keys do, and stop at the wood.
-        for _ in 0..<180 { driver.walk(forward: 1, sideways: 0, over: 1.0 / 60) }
+        // Walk at the table a frame at a time, the way the keys do, and stop at the wood. The eye's
+        // orientation must stay exactly where it was while its position changes.
+        let walkingOrientation = table.cameraOrientation
+        var largestTurn = 0.0
+        for _ in 0..<180 {
+            driver.walk(forward: 1, sideways: 0, over: 1.0 / 60)
+            frame()
+            let alignment = min(1.0, abs(Double(simd_dot(walkingOrientation.vector,
+                                                         table.cameraOrientation.vector))))
+            largestTurn = max(largestTurn, 2 * acos(alignment) * 180 / .pi)
+        }
         for _ in 0..<60 { frame() }
-        print(String(format: "  walked at it: player at (%.0f, %.0f), clear of the table: %@",
+        print(String(format: "  walked at it: player at (%.0f, %.0f), clear of the table: %@; camera turned %.3f°",
                      driver.playerPosition.x, driver.playerPosition.y,
-                     (PlayerWalk.isClearOfTheTable(driver.playerPosition) ? "yes" : "NO") as NSString))
+                     (PlayerWalk.isClearOfTheTable(driver.playerPosition) ? "yes" : "NO") as NSString,
+                     largestTurn))
         driver.toggleCueHandling()                     // lay the cue on the table again
         for _ in 0..<120 { frame() }
         let away = driver.playerPosition - (driver.cueBall?.position ?? .zero)
@@ -1373,6 +1384,7 @@ enum Snapshots {
         }
         let standingAt = scene.controller.playerPosition
         let lookBefore = degrees(scene.controller.aimAngle)
+        let orientationBefore = table.cameraOrientation
         let eyeBefore = table.eyeHeight
         scene.keyDown(with: keyEvent("z", down: true))
         move(x: 200, y: 0)
@@ -1382,31 +1394,42 @@ enum Snapshots {
             table.update(with: scene.controller, dt: 1.0 / 60)
         }
         let eyeOverTheirFeet = table.cameraOnTheTable.position.distance(to: scene.controller.playerPosition)
-        print(String(format: "  Z held at the table (%@, ball on %@, eye %.0f mm from their feet), 200 points of mouse to the right: the player walks %.0f mm across (%.0f mm a point) and the look stays at %+.1f deg — %@",
+        let alignment = min(1.0, abs(Double(simd_dot(orientationBefore.vector,
+                                                     table.cameraOrientation.vector))))
+        let cameraTurn = 2 * acos(alignment) * 180 / .pi
+        print(String(format: "  Z held at the table (%@, ball on %@, eye %.0f mm from their feet), 200 points of mouse to the right: the player walks %.0f mm across (%.0f mm a point), the look stays at %+.1f deg and the camera turns %.3f deg — %@",
                      String(describing: scene.controller.mode) as NSString,
                      (scene.controller.cueBall?.onTable == true ? "yes" : "no") as NSString,
-                     eyeOverTheirFeet,
-                     walked, walked / 200, degrees(scene.controller.aimAngle),
+                     eyeOverTheirFeet, walked, walked / 200, degrees(scene.controller.aimAngle), cameraTurn,
                      (walked > 100 && abs(degrees(scene.controller.aimAngle) - lookBefore) < 1e-9
+                        && cameraTurn < 1e-3
                       ? "the mouse is the player's legs, not their head"
-                      : "WRONG: Z did not walk them, or the look moved") as NSString))
+                      : "WRONG: Z did not walk them, or the camera turned") as NSString))
         scene.keyUp(with: keyEvent("z", down: false))
         scene.keyDown(with: keyEvent("x", down: true))
-        for _ in 0..<60 {
+        frame()
+        table.update(with: scene.controller, dt: 1.0 / 60)
+        let firstCrouchFrame = table.eyeHeight
+        for _ in 1..<60 {
             frame()
             table.update(with: scene.controller, dt: 1.0 / 60)
         }
         let crouched = table.eyeHeight
         scene.keyUp(with: keyEvent("x", down: false))
-        for _ in 0..<60 {
+        frame()
+        table.update(with: scene.controller, dt: 1.0 / 60)
+        let firstRiseFrame = table.eyeHeight
+        for _ in 1..<60 {
             frame()
             table.update(with: scene.controller, dt: 1.0 / 60)
         }
-        print(String(format: "  X held: the eye came down from %.0f mm to %.0f mm above the cloth, and standing up put it back at %.0f mm — %@",
-                     eyeBefore, crouched, table.eyeHeight,
+        print(String(format: "  X held: the eye moved from %.0f mm to %.0f mm after one frame, reached %.0f mm, then rose to %.0f mm after release and returned to %.0f mm — %@",
+                     eyeBefore, firstCrouchFrame, crouched, firstRiseFrame, table.eyeHeight,
                      (abs(crouched - PlayerCamera.crouchEyeHeight) < 2 && abs(table.eyeHeight - eyeBefore) < 20
-                      ? "crouched to the height it should, and back up"
-                      : "WRONG: the crouch is not the height it should be, or it did not come back") as NSString))
+                      && firstCrouchFrame < eyeBefore - 1 && firstCrouchFrame > PlayerCamera.crouchEyeHeight + 1
+                      && firstRiseFrame > crouched + 1 && firstRiseFrame < eyeBefore - 1
+                      ? "the crouch eases down and back up"
+                      : "WRONG: the crouch jumped, missed its height, or did not come back") as NSString))
 
         // Held down, a key repeats: the system sends the press again and again. The repeats carry nothing
         // new, but they must not fall through to the responder chain either — an event that does is an
@@ -3059,15 +3082,19 @@ enum Snapshots {
              balls: [], power: 0.8)
         make("a firm shot into a ball", cue: Vec2(1000, Table.centreY), aim: 0,
              balls: [(BallID.firstRed, Vec2(2200, Table.centreY))], power: 0.8)
-        // A ball into a corner's **throat**: one of the fan across the mouth, aimed wide enough that
-        // what it meets is the facing rather than the hole. The throat is cut in the cushion's own
-        // section, so it answers with a leaning face — the case the throat's half of the hop rule is
-        // there for.
+        // A ball squarely into the straight facing beyond a corner jaw. Its starting point is on that
+        // facing's inward normal, so the shot cannot meet the rounded rubber first: this is the case
+        // the throat's half of the hop rule is there for.
         let cut = PocketID.bottomLeft.cut
-        let fromTheTable = Vec2(560, 560)
-        let wideOfTheMouth = cut.mouth + cut.axis.perpendicular * 25 - fromTheTable
+        let throatJaw = cut.jaws.0
+        let throatLength = (cut.holeCentre - throatJaw.atTheThroat).dot(cut.axis)
+        let wall = throatJaw.atTheThroat + cut.axis * (throatLength * 0.15)
+        let toTheMiddle = cut.mouth - throatJaw.atTheThroat
+        let inward = (toTheMiddle - cut.axis * toTheMiddle.dot(cut.axis)).normalized
+        let contact = wall + inward * Table.cushionRestReach
+        let fromTheTable = contact + inward * 15
         make("a ball into a corner's throat", cue: fromTheTable,
-             aim: atan2(wideOfTheMouth.y, wideOfTheMouth.x), balls: [], power: 0.267)
+             aim: atan2(inward.y * -1, inward.x * -1), balls: [], power: 0.267)
         // **The first break of a session** is the one sound in the game that has been called a fault:
         // the picture is still being warmed up, so the frames around the pack's collision are long ones,
         // and every substep of a long frame is drained into that one frame. This is what that is worth.

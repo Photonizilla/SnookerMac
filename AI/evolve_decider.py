@@ -31,6 +31,8 @@ The fitness functions are deliberately narrow:
   fewer unfinished frames, then points difference.
 * **break-selected**: the highest break in the individual's self-play frames, then its second-highest
   break, then whether the frames finished, then total points.
+* **accuracy**: the designated-ball pot rate on a fixed drill set, then first-contact rate, then lower
+  foul rate. The stroke model evolves; the decider stays fixed to the selected base.
 
 A frame that reaches the engine's decision cap is still measured: it contributes its points and counts as
 unfinished, so a population that never finishes is visible in the ranking.
@@ -119,10 +121,14 @@ def same_genome_architecture(a: dict, b: dict) -> bool:
 
 
 def shapes(genome: dict) -> str:
-    decider = tuple(genome["decider"]["layers.0.weight"].shape)
+    decider_state = genome["decider"]
+    decider_key = "layers.0.weight" if "layers.0.weight" in decider_state else "layers.weight"
+    decider = tuple(decider_state[decider_key].shape)
     if genome.get("stroke") is None:
         return f"decider {decider}, no stroke"
-    stroke = tuple(genome["stroke"]["layers.0.weight"].shape)
+    stroke_state = genome["stroke"]
+    stroke_key = "layers.0.weight" if "layers.0.weight" in stroke_state else "layers.weight"
+    stroke = tuple(stroke_state[stroke_key].shape)
     return f"decider {decider}, stroke {stroke}"
 
 
@@ -172,19 +178,23 @@ def crossover_state(a: dict, b: dict, rng: np.random.Generator) -> dict:
     return child
 
 
-def mutate_genome(genome: dict, sigma: float, rng: np.random.Generator) -> dict:
+def mutate_genome(genome: dict, sigma: float, rng: np.random.Generator,
+                  stroke_only: bool = False) -> dict:
     return {
-        "decider": mutate_state(genome["decider"], sigma, rng),
+        "decider": genome["decider"] if stroke_only
+        else mutate_state(genome["decider"], sigma, rng),
         "stroke": mutate_state(genome["stroke"], sigma, rng) if genome.get("stroke") is not None
         else None,
     }
 
 
-def crossover_genome(a: dict, b: dict, rng: np.random.Generator) -> dict:
+def crossover_genome(a: dict, b: dict, rng: np.random.Generator,
+                     stroke_only: bool = False) -> dict:
     stroke = None
     if a.get("stroke") is not None and b.get("stroke") is not None:
         stroke = crossover_state(a["stroke"], b["stroke"], rng)
-    return {"decider": crossover_state(a["decider"], b["decider"], rng), "stroke": stroke}
+    decider = a["decider"] if stroke_only else crossover_state(a["decider"], b["decider"], rng)
+    return {"decider": decider, "stroke": stroke}
 
 
 # MARK: - Core ML
@@ -291,7 +301,8 @@ def print_population(generation: int, individuals: list[dict]) -> None:
 # MARK: - init
 
 def initial_population(base: dict, base_label: str, seeds: list[tuple[str, dict]], population: int,
-                       sigma: float, rng: np.random.Generator) -> tuple[list[dict], list[str]]:
+                       sigma: float, rng: np.random.Generator,
+                       stroke_only: bool = False) -> tuple[list[dict], list[str]]:
     """The base first, then distinct saved genomes, then mutations of that gene pool."""
     pool: list[tuple[str, dict]] = [(base_label, base)]
     seen = {fingerprint_genome(base)}
@@ -315,7 +326,7 @@ def initial_population(base: dict, base_label: str, seeds: list[tuple[str, dict]
                                 "parent": label, "genome": genome})
         else:
             label, parent = pool[int(rng.integers(0, len(pool)))]
-            genome = mutate_genome(parent, sigma * 2.5, rng)
+            genome = mutate_genome(parent, sigma * 2.5, rng, stroke_only=stroke_only)
             # The initial population should be more diverse than a generation-to-generation step: a
             # larger first mutation is what gives selection something to select.
             individuals.append({"index": index, "origin": f"mutation of {label}",
@@ -342,7 +353,7 @@ def resolve_base(arguments) -> tuple[Path, Path | None, str]:
     return decider, stroke, label
 
 
-def read_seed(path: str) -> tuple[str, dict] | None:
+def read_seed(path: str, fallback_decider: Path | None = None) -> tuple[str, dict] | None:
     candidate = Path(path).expanduser().resolve()
     if candidate.is_dir():
         decider = candidate / "Decider.mlpackage.pt"
@@ -352,6 +363,8 @@ def read_seed(path: str) -> tuple[str, dict] | None:
         decider = candidate
         stroke = None
         label = candidate.parent.name or candidate.name
+    if not decider.is_file() and fallback_decider and fallback_decider.is_file():
+        decider = fallback_decider
     if not decider.is_file():
         print(f"  skipping {candidate}: no Decider.mlpackage.pt")
         return None
@@ -371,10 +384,15 @@ def command_init(arguments) -> int:
 
     rng = np.random.default_rng(arguments.seed)
     base = load_genome(decider_path, stroke_path)
-    seeds = [seed for path in arguments.seed_version or [] if (seed := read_seed(path))]
+    if arguments.mode == "accuracy" and base.get("stroke") is None:
+        raise SystemExit("accuracy evolution needs a candidate/stroke model")
+    fallback = decider_path if arguments.mode == "accuracy" else None
+    seeds = [seed for path in arguments.seed_version or []
+             if (seed := read_seed(path, fallback_decider=fallback))]
     population = max(2, int(arguments.population))
     individuals, pool = initial_population(base, base_label, seeds, population,
-                                           arguments.mutation, rng)
+                                           arguments.mutation, rng,
+                                           stroke_only=arguments.stroke_only)
 
     save_state(base["decider"], root / "base-decider.pt")
     if base.get("stroke") is not None:
@@ -392,14 +410,19 @@ def command_init(arguments) -> int:
         "baseLabel": base_label,
         "hasStroke": base.get("stroke") is not None,
         "mode": arguments.mode,
+        "strokeOnly": bool(arguments.stroke_only),
+        "drills": arguments.drills or "",
         "seed": arguments.seed,
         "mutation": arguments.mutation,
         "elite": arguments.elite,
         "crossover": arguments.crossover,
         "population": population,
         "generations": arguments.generations,
-        "deciderInputs": int(base["decider"]["layers.0.weight"].shape[1]),
-        "deciderHidden": int(base["decider"]["layers.0.weight"].shape[0]),
+        "patience": arguments.patience,
+        "deciderInputs": int(base["decider"].get(
+            "layers.0.weight", base["decider"].get("layers.weight")).shape[1]),
+        "deciderHidden": int(base["decider"].get(
+            "layers.0.weight", base["decider"].get("layers.weight")).shape[0]),
         "pool": pool,
     }
     write_json(root / "population.json", manifest)
@@ -482,6 +505,91 @@ def break_metrics(reports: list[dict]) -> dict:
             "unfinished": unfinished, "frames": frames}
 
 
+def accuracy_metrics(reports: list[dict]) -> dict:
+    """Pot accuracy on the fixed drill set, with the training split selecting and validation reported."""
+    rows = [row for report in reports for row in report.get("drills", [])]
+
+    def tally(part: str) -> dict:
+        selected = [row for row in rows if row.get("split", "train") == part]
+        attempts = sum(1 for row in selected if row.get("attempted", False))
+        pots = sum(1 for row in selected if row.get("targetPotted", False))
+        first = sum(1 for row in selected if row.get("targetFirstContact", False))
+        fouls = sum(1 for row in selected if row.get("foul", False))
+        cue = sum(1 for row in selected if row.get("cueBallPotted", False))
+        points = sum(int(row.get("points", 0)) for row in selected)
+        distances = [float(row["cueBallTargetDistance"]) for row in selected
+                     if row.get("cueBallTargetDistance") is not None]
+        return {
+            "drills": len(selected), "attempts": attempts, "pots": pots,
+            "firstContacts": first, "fouls": fouls, "cueBallPotted": cue,
+            "points": points,
+            "potRate": pots / attempts if attempts else 0.0,
+            "firstRate": first / attempts if attempts else 0.0,
+            "foulRate": fouls / attempts if attempts else 1.0,
+            "meanTargetDistance": sum(distances) / len(distances) if distances else float("inf"),
+        }
+
+    train = tally("train")
+    validation = tally("validation")
+    # A model has to hold up on both sets. The minimum is the primary score, so a gain on one set cannot
+    # hide a regression on the other. Fouls and cue-ball in-offs are penalties, not just reports.
+    has_validation = validation["attempts"] > 0
+    combined_pot = min(train["potRate"], validation["potRate"]) if has_validation else train["potRate"]
+    combined_first = min(train["firstRate"], validation["firstRate"]) if has_validation else train["firstRate"]
+    worst_foul = max(train["foulRate"], validation["foulRate"] if has_validation else 0)
+    cue_rate = ((train["cueBallPotted"] + validation["cueBallPotted"])
+                / max(1, train["attempts"] + validation["attempts"]))
+    target_errors = [train["meanTargetDistance"]]
+    if has_validation:
+        target_errors.append(validation["meanTargetDistance"])
+    combined_target = max(target_errors)
+    fitness = (combined_pot, -combined_target, train["potRate"] + validation["potRate"],
+               combined_first, -worst_foul, -cue_rate,
+               train["pots"] + validation["pots"])
+    return {"fitness": fitness, "train": train, "validation": validation,
+            "attempts": train["attempts"] + validation["attempts"],
+            "pots": train["pots"] + validation["pots"]}
+
+
+def accuracy_champion_is_better(candidate: dict, current: dict) -> bool:
+    """The accuracy champion moves only when both independent pot rates improve and the safeguards hold."""
+    if not current:
+        return True
+    ctrain, cvalid = candidate.get("train", {}), candidate.get("validation", {})
+    ptrain, pvalid = current.get("train", {}), current.get("validation", {})
+    # The first version of the accuracy mode had no independent validation metrics; use the normal
+    # comparison when reading such an older champion.
+    if not pvalid.get("attempts"):
+        return is_better(candidate, current)
+    if not ctrain.get("attempts") or not cvalid.get("attempts"):
+        return False
+    if ctrain["potRate"] < ptrain.get("potRate", 0):
+        return False
+    if cvalid["potRate"] < pvalid.get("potRate", 0):
+        return False
+    ctarget = max(ctrain.get("meanTargetDistance", float("inf")),
+                  cvalid.get("meanTargetDistance", float("inf")))
+    ptarget = max(ptrain.get("meanTargetDistance", float("inf")),
+                  pvalid.get("meanTargetDistance", float("inf")))
+    if ctarget > ptarget + 1e-6:
+        return False
+    if ctrain.get("firstRate", 0) < ptrain.get("firstRate", 0):
+        return False
+    if cvalid.get("firstRate", 0) < pvalid.get("firstRate", 0):
+        return False
+    if ctrain.get("foulRate", 1) > ptrain.get("foulRate", 1):
+        return False
+    if cvalid.get("foulRate", 1) > pvalid.get("foulRate", 1):
+        return False
+    if ctrain.get("cueBallPotted", 0) > ptrain.get("cueBallPotted", 0):
+        return False
+    if cvalid.get("cueBallPotted", 0) > pvalid.get("cueBallPotted", 0):
+        return False
+    return (ctrain["potRate"] > ptrain.get("potRate", 0)
+            or cvalid["potRate"] > pvalid.get("potRate", 0)
+            or ctarget < ptarget - 1e-6)
+
+
 def rankings(root: Path, generation: int, manifest: dict) -> list[dict]:
     population = int(manifest["population"])
     mode = manifest.get("mode", "win")
@@ -491,7 +599,8 @@ def rankings(root: Path, generation: int, manifest: dict) -> list[dict]:
     for record in generation_file.get("individuals", []):
         index = int(record["index"])
         record.setdefault("id", f"gen-{generation:03d}/individual-{index:03d}")
-        metrics = (win_metrics if mode == "win" else break_metrics)(results[index])
+        metrics = (win_metrics if mode == "win" else
+                   break_metrics if mode == "break" else accuracy_metrics)(results[index])
         ranked.append({**record, **metrics})
     ranked.sort(key=lambda row: (row["fitness"], row["index"]), reverse=True)
     return ranked
@@ -503,9 +612,19 @@ def describe(ranked: list[dict], mode: str) -> None:
         if mode == "win":
             detail = (f"W {row['wins']}  L {row['losses']}  points "
                       f"{row['points'][0]}–{row['points'][1]}  unfinished {row['unfinished']}")
-        else:
+        elif mode == "break":
             detail = (f"best {row['bestBreak']}  second {row['secondBreak']}  points "
                       f"{row['points'][0] + row['points'][1]}  unfinished {row['unfinished']}")
+        else:
+            train = row["train"]
+            validation = row["validation"]
+            detail = (f"train {train['pots']}/{train['attempts']} pots "
+                      f"({100 * train['potRate']:.0f}%), first {100 * train['firstRate']:.0f}%, "
+                      f"fouls {100 * train['foulRate']:.0f}%, target "
+                      f"{train.get('meanTargetDistance', 0):.0f} mm; validation "
+                      f"{validation['pots']}/{validation['attempts']} "
+                      f"({100 * validation['potRate']:.0f}%), target "
+                      f"{validation.get('meanTargetDistance', 0):.0f} mm")
         print(f"  {rank:4d}  {row['id']:<28} {str(row['fitness']):<30} {detail}")
 
 
@@ -555,6 +674,7 @@ def command_breed(arguments) -> int:
     mode = manifest.get("mode", "win")
     population = int(manifest["population"])
     with_stroke = bool(manifest.get("hasStroke"))
+    stroke_only = bool(manifest.get("strokeOnly", False))
     ranked = rankings(root, generation, manifest)
     print(f"\n=== generation {generation:03d}: {mode}-selected ranking ===")
     describe(ranked, mode)
@@ -574,7 +694,8 @@ def command_breed(arguments) -> int:
         current_fingerprint = fingerprint_genome(current_genome)
     # Re-measuring the champion copy is a new sample, not a new model. It may look better or worse by
     # chance; neither is an improvement.
-    improved = best_fingerprint != current_fingerprint and is_better(best, current)
+    improved = best_fingerprint != current_fingerprint and (
+        accuracy_champion_is_better(best, current) if mode == "accuracy" else is_better(best, current))
     if improved:
         source = individual_folder(root, generation, int(best["index"]))
         shutil.copy2(source / "Decider.mlpackage.pt", root / "champion-decider.pt")
@@ -605,6 +726,21 @@ def command_breed(arguments) -> int:
 
     if arguments.last:
         return 0
+
+    if mode == "accuracy":
+        champion = champion_metrics(root)
+        patience = max(1, int(manifest.get("patience", 20)))
+        last_gain = int(champion.get("generation", generation))
+        if generation - last_gain >= patience:
+            write_json(root / "stop.json", {
+                "reason": "patience",
+                "championGeneration": last_gain,
+                "stoppedAtGeneration": generation,
+                "patience": patience,
+            })
+            print(f"accuracy evolution stopped: no champion improvement for "
+                  f"{generation - last_gain} generations (patience {patience})")
+            return 77
 
     rng = np.random.default_rng(int(manifest["seed"]) + 1009 * (generation + 1))
     elite = max(1, min(int(manifest.get("elite", 2)), population))
@@ -641,12 +777,14 @@ def command_breed(arguments) -> int:
                 others = [row for row in ranked if row["id"] != first["id"]]
                 if others:
                     second = others[int(rng.integers(0, len(others)))]
-            state = crossover_genome(genome_from_record(first), genome_from_record(second), rng)
+            state = crossover_genome(genome_from_record(first), genome_from_record(second), rng,
+                                     stroke_only=stroke_only)
             origin = f"crossover {first['id']} × {second['id']}"
             parent = f"{first['id']} + {second['id']}"
         else:
             parent_row = tournament(ranked, rng)
-            state = mutate_genome(genome_from_record(parent_row), mutation, rng)
+            state = mutate_genome(genome_from_record(parent_row), mutation, rng,
+                                  stroke_only=stroke_only)
             origin = f"mutation of {parent_row['id']}"
             parent = parent_row["id"]
         records.append({"index": index,
@@ -755,7 +893,13 @@ def main() -> int:
     init.add_argument("--elite", type=int, default=2)
     init.add_argument("--crossover", type=float, default=0.35)
     init.add_argument("--seed", type=int, default=1)
-    init.add_argument("--mode", choices=("win", "break"), required=True)
+    init.add_argument("--mode", choices=("win", "break", "accuracy"), required=True)
+    init.add_argument("--stroke-only", action="store_true",
+                      help="accuracy mode: mutate and cross only the stroke model")
+    init.add_argument("--drills", default="",
+                      help="the fixed accuracy drill file used by this run")
+    init.add_argument("--patience", type=int, default=20,
+                      help="accuracy mode: stop after this many generations without champion improvement")
     init.add_argument("--fresh", action="store_true")
     init.set_defaults(function=command_init)
 

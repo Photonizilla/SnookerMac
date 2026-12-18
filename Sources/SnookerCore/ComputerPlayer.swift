@@ -11,8 +11,14 @@ public struct PolicySituation: Sendable {
     public static let colourCount = 6
     public static let placementSide = 8
     public static let placementCount = placementSide * placementSide
+    /// A fixed window over the player's decisions in the current frame. Each row is the twelve-action
+    /// one-hot, the six stroke controls and a normalized placement X/Y. Keeping the window fixed lets the
+    /// network remain stateless in Core ML while still receiving temporal planning context.
+    public static let historySteps = 8
+    public static let historyFeatures = actionCount + 6 + 2
+    public static let historyCount = historySteps * historyFeatures
     public static let count = PositionFeatures.count + actionCount + colourCount + colourCount
-        + placementCount
+        + placementCount + historyCount
 
     public var features: PositionFeatures
     /// One per action: 0 shoot, 1 place, 2 nominate, 3 free ball, 4 decline, 5 play from here,
@@ -21,10 +27,28 @@ public struct PolicySituation: Sendable {
     public var colours: [Float]
     public var freeBalls: [Float]
     public var placements: [Float]
+    public var history: [Float]
+
+    public init(features: PositionFeatures, actions: [Float], colours: [Float],
+                freeBalls: [Float], placements: [Float], history: [Float] = []) {
+        self.features = features
+        self.actions = actions
+        self.colours = colours
+        self.freeBalls = freeBalls
+        self.placements = placements
+        self.history = history
+    }
 
     /// What the network reads: the features and the masks, in one fixed-length vector.
     public var values: [Float] {
-        features.values + actions + colours + freeBalls + placements
+        var result = features.values + actions + colours + freeBalls + placements
+        if history.count >= Self.historyCount {
+            result += history.suffix(Self.historyCount)
+        } else {
+            result += [Float](repeating: 0, count: Self.historyCount - history.count)
+            result += history
+        }
+        return result
     }
 
     /// The centre of a placement cell, in the table's own millimetres.
@@ -43,13 +67,19 @@ public struct PolicySituation: Sendable {
 
     /// How many numbers the network reads for **one proposed shot**: the position (152), the candidate's
     /// own six numbers and its ease (7), its intent (3), its cut (1), its pocket (6) and its ball (22).
-    public static let candidateCount = PositionFeatures.count + 7 + 3 + 1 + 6 + 22
+    public static let candidateCount = PositionFeatures.count + historyCount + 7 + 3 + 1 + 6 + 22
 
     /// The network's view of one proposed shot. The geometry's candidate is an **input**: the aim, the
     /// strength, the cut and the ball are there for the network to score and then replace with its own
     /// numbers, so that it never has to rediscover the ghost ball from the position alone.
     public func candidateValues(_ candidate: ShotCandidate) -> [Float] {
         var values = features.values
+        if history.count >= Self.historyCount {
+            values += history.suffix(Self.historyCount)
+        } else {
+            values += [Float](repeating: 0, count: Self.historyCount - history.count)
+            values += history
+        }
         values.append(contentsOf: [
             Float(sin(candidate.shot.angle)), Float(cos(candidate.shot.angle)),
             Float(candidate.shot.power), Float(candidate.shot.side),
@@ -79,7 +109,6 @@ public struct PolicySituation: Sendable {
         return values
     }
 }
-
 /// The computer player.
 ///
 /// It does two things: it picks a stroke, and it answers the questions the rules ask. Picking a stroke
@@ -254,6 +283,12 @@ public final class ComputerPlayer {
     /// the whole stroke out. The geometry only supplies the candidates; the network chooses between them
     /// and gives every number of the chosen shot.
     public var shotPolicy: ((PolicySituation, [ShotCandidate]) -> Shot?)?
+    /// A learned policy **over the geometry's proposals** that gives the chosen geometry and the cue
+    /// ball's desired resting position.
+    public var shotTargetPolicy: ((PolicySituation, [ShotCandidate]) -> Shooter.Request?)?
+    /// The learned Shooter: the full position, Model's winning geometry and Model's cue-ball target in,
+    /// and the final stroke controls out.
+    public var shooterPolicy: Shooter.Policy?
     /// How long one decision may take, in seconds. The search is anytime: it stops when the clock does and
     /// plays the best line it has found.
     public var timeBudget: Double = 4.0
@@ -289,6 +324,10 @@ public final class ComputerPlayer {
 
     /// What the computer decided last, in words, for the commentary.
     public private(set) var lastPlan: String = ""
+    /// How long the last **neural** decision took, in seconds: model inference plus the candidate
+    /// geometry that feeds it. Nil for a search decision and for `.wait`.
+    public private(set) var lastDecisionSeconds: Double?
+    public private(set) var lastDecisionWasNeural = false
     /// What that decision was, as the planner saw it — a pot, a safety or an escape. Kept so that a
     /// caller can ask what kind of shot the player is playing, and measure fouls by kind.
     public private(set) var lastIntent: ShotIntent?
@@ -298,6 +337,8 @@ public final class ComputerPlayer {
     /// and the frame would never end.
     private var lastPosition: String?
     private var decisionsInOnePosition = 0
+    /// The most recent decision rows, oldest first, capped at `PolicySituation.historyCount`.
+    private var decisionHistory: [Float] = []
     /// How many shots the last decision played out. The cost of thinking, in the unit it is paid in.
     public private(set) var rolloutsLastDecision: Int = 0
 
@@ -333,6 +374,29 @@ public final class ComputerPlayer {
 
     public func nextAction(for driver: FrameDriver) -> Action {
         let state = driver.game.state
+        let canRemember = !state.frameOver && state.currentPlayer == playerIndex
+            && driver.mode != .charging && driver.mode != .simulating
+        let action = chooseAction(for: driver)
+        if canRemember {
+            switch action {
+            case .wait:
+                break
+            default:
+                rememberDecision(action)
+            }
+        }
+        return action
+    }
+
+    /// A new frame should not inherit tactical context from the last one.
+    public func resetDecisionHistory() {
+        decisionHistory.removeAll(keepingCapacity: true)
+    }
+
+    private func chooseAction(for driver: FrameDriver) -> Action {
+        let state = driver.game.state
+        lastDecisionSeconds = nil
+        lastDecisionWasNeural = false
         guard !state.frameOver, state.currentPlayer == playerIndex else { return .wait }
         // A stroke being played is not a decision: the cue is moving and the balls are running. Without
         // this, a pure network could be asked mid-charge and answer "shoot" again, and the charge would
@@ -340,12 +404,29 @@ public final class ComputerPlayer {
         if driver.mode == .charging || driver.mode == .simulating { return .wait }
         // The pure network: it sees the position and the rules' own list of what is possible, and answers.
         if let decideEverything {
+            let started = Date().timeIntervalSinceReferenceDate
             if var action = decideEverything(policySituation(for: driver)) {
                 // The action is the network's; when it is a stroke, the candidate-conditioned network can
                 // supply that stroke, so the administrative heads and the shot can come from separate
                 // models while neither of them is the search.
                 if case .shoot(let shot) = action {
                     var played = shot
+                    if let shotTargetPolicy, let shooterPolicy, driver.canStrike {
+                        let situation = policySituation(for: driver)
+                        let candidates = policyCandidates(for: driver)
+                        if !candidates.isEmpty,
+                           let request = shotTargetPolicy(situation, candidates),
+                           let shot = shooterPolicy(situation, request) {
+                            played = shot
+                            action = .shoot(theShotAsItWillBePlayed(ComputerPlayer.legalShot(played)))
+                            lastPlan = "the network's shot through the Shooter — \(request.candidate.intent.summary), "
+                                + shot.describedForTheLog
+                            lastIntent = request.candidate.intent
+                            lastDecisionSeconds = Date().timeIntervalSinceReferenceDate - started
+                            lastDecisionWasNeural = true
+                            return action
+                        }
+                    }
                     if let shotPolicy, driver.canStrike {
                         let candidates = policyCandidates(for: driver)
                         if !candidates.isEmpty,
@@ -359,17 +440,38 @@ public final class ComputerPlayer {
                 }
                 lastPlan = "the network's decision — \(action)"
                 lastIntent = .neural
+                lastDecisionSeconds = Date().timeIntervalSinceReferenceDate - started
+                lastDecisionWasNeural = true
                 return action
             }
             return .wait
         }
-        // A learned policy over the proposed shots: the network chooses the candidate and the stroke.
+        // Model chooses the candidate and cue-ball target; the learned Shooter produces the stroke.
+        if let shotTargetPolicy, let shooterPolicy, driver.canStrike {
+            let started = Date().timeIntervalSinceReferenceDate
+            let situation = policySituation(for: driver)
+            let candidates = policyCandidates(for: driver)
+            if !candidates.isEmpty,
+               let request = shotTargetPolicy(situation, candidates),
+               let shot = shooterPolicy(situation, request) {
+                lastPlan = "the network's shot through the Shooter — \(request.candidate.intent.summary), "
+                    + shot.describedForTheLog
+                lastIntent = request.candidate.intent
+                lastDecisionSeconds = Date().timeIntervalSinceReferenceDate - started
+                lastDecisionWasNeural = true
+                return .shoot(theShotAsItWillBePlayed(ComputerPlayer.legalShot(shot)))
+            }
+        }
+        // A legacy learned policy that emits the stroke directly.
         if let shotPolicy, driver.canStrike {
+            let started = Date().timeIntervalSinceReferenceDate
             let candidates = policyCandidates(for: driver)
             if !candidates.isEmpty,
                let shot = shotPolicy(policySituation(for: driver), candidates) {
                 lastPlan = "the network's shot — \(shot.describedForTheLog)"
                 lastIntent = .neural
+                lastDecisionSeconds = Date().timeIntervalSinceReferenceDate - started
+                lastDecisionWasNeural = true
                 return .shoot(theShotAsItWillBePlayed(ComputerPlayer.legalShot(shot)))
             }
         }
@@ -411,12 +513,16 @@ public final class ComputerPlayer {
 
         // Every parameter of the stroke is the network's when there is one: the aim, the strength, both
         // spins and the lift, from the balls on the table and the score. The search is not consulted.
-        if let policy, driver.canStrike,
-           let answered = policy(PositionFeatures.of(state, aimError: aimError)) {
-            let shot = ComputerPlayer.legalShot(answered)
-            lastPlan = "the network's shot — \(shot.describedForTheLog)"
-            lastIntent = .neural
-            return .shoot(theShotAsItWillBePlayed(shot))
+        if let policy, driver.canStrike {
+            let started = Date().timeIntervalSinceReferenceDate
+            if let answered = policy(PositionFeatures.of(state, aimError: aimError)) {
+                let shot = ComputerPlayer.legalShot(answered)
+                lastPlan = "the network's shot — \(shot.describedForTheLog)"
+                lastIntent = .neural
+                lastDecisionSeconds = Date().timeIntervalSinceReferenceDate - started
+                lastDecisionWasNeural = true
+                return .shoot(theShotAsItWillBePlayed(shot))
+            }
         }
 
         if driver.canStrike, let choice = bestShot(for: driver) {
@@ -427,6 +533,47 @@ public final class ComputerPlayer {
             return .shoot(theShotAsItWillBePlayed(choice.shot))
         }
         return .wait
+    }
+
+    private func rememberDecision(_ action: Action) {
+        var row = [Float](repeating: 0, count: PolicySituation.historyFeatures)
+        let kind: Int
+        switch action {
+        case .shoot(let shot):
+            kind = 0
+            row[PolicySituation.actionCount] = Float(sin(shot.angle))
+            row[PolicySituation.actionCount + 1] = Float(cos(shot.angle))
+            row[PolicySituation.actionCount + 2] = Float(shot.power)
+            row[PolicySituation.actionCount + 3] = Float(shot.side)
+            row[PolicySituation.actionCount + 4] = Float(shot.vertical)
+            row[PolicySituation.actionCount + 5] = Float(shot.elevation / (45 * Double.pi / 180))
+        case .placeCueBall(let point):
+            kind = 1
+            row[PolicySituation.actionCount + 6] = Float(point.x / Table.length)
+            row[PolicySituation.actionCount + 7] = Float(point.y / Table.width)
+        case .nominateColour: kind = 2
+        case .takeAFreeBall: kind = 3
+        case .declineTheFreeBall: kind = 4
+        case .playFromHere: kind = 5
+        case .askTheOffenderToPlayAgain: kind = 6
+        case .replaceTheBalls: kind = 7
+        case .claimTheFrame: kind = 8
+        case .reRack: kind = 9
+        case .wait: return
+        }
+        row[kind] = 1
+        decisionHistory += row
+        if decisionHistory.count > PolicySituation.historyCount {
+            decisionHistory.removeFirst(decisionHistory.count - PolicySituation.historyCount)
+        }
+    }
+
+    private func fittedDecisionHistory() -> [Float] {
+        if decisionHistory.count >= PolicySituation.historyCount {
+            return Array(decisionHistory.suffix(PolicySituation.historyCount))
+        }
+        return [Float](repeating: 0,
+                       count: PolicySituation.historyCount - decisionHistory.count) + decisionHistory
     }
 
     /// Which actions the rules allow, and which colours and placement cells, for the network to choose
@@ -476,7 +623,7 @@ public final class ComputerPlayer {
         if decisionsInOnePosition >= 6 { actions[9] = 1 }
         return PolicySituation(features: PositionFeatures.of(state, aimError: aimError),
                                actions: actions, colours: colours, freeBalls: freeBalls,
-                               placements: placements)
+                               placements: placements, history: fittedDecisionHistory())
     }
 
     /// The shots the geometry offers the network to choose between: the pots and safeties that are on, or
@@ -733,11 +880,12 @@ public final class ComputerPlayer {
                     if case .pot(let ballID, let pocket, _) = best.choice.intent,
                        let object = BallLayout(state: driver.game.state).position(of: ballID),
                        let cue = driver.game.state.ballPositions[BallID.cue] {
-                        let cut = pocket.cut
-                        let aimPoint = cut.mouth + cut.axis * settings.pocketAimDepth
+                        let aimPoint = ShotGenerator.pocketAimPoint(for: object, into: pocket,
+                                                                    settings: settings)
                         shot.angle = ShotGeometry.throwAwareAngle(
                             cueBall: cue, objectBall: object,
-                            objectDirection: aimPoint - object, side: value)
+                            objectDirection: aimPoint - object, side: value,
+                            cueSpeedAtContact: shot.power * FrameDriver.maxPower)
                     }
                     shot.side = value
                 default:
@@ -948,7 +1096,7 @@ public final class ComputerPlayer {
     /// over a pocket. It is the geometry's own opinion, and it costs nothing to ask — this is what the
     /// computer uses to judge where a shot has left things, and what a learned value network will
     /// replace.
-    func opportunity(in state: GameState) -> Double {
+    public func opportunity(in state: GameState) -> Double {
         // A ball in hand is a free hand at the table: the striker can put the cue ball where they like.
         if state.cueBallInHand { return 0.75 }
         let targets = ShotGenerator.targets(in: state)
@@ -1088,4 +1236,20 @@ public extension ComputerPlayer.Action {
         if case .shoot = self { return true }
         return false
     }
+}
+
+/// The Shooter's interface: a neural model consumes the position, the geometry chosen by Model, and
+/// Model's desired cue-ball position, and returns the stroke controls that should reach it.
+public enum Shooter: Sendable {
+    public struct Request: Sendable {
+        public var candidate: ShotCandidate
+        public var cueBallTarget: Vec2
+
+        public init(candidate: ShotCandidate, cueBallTarget: Vec2) {
+            self.candidate = candidate
+            self.cueBallTarget = cueBallTarget
+        }
+    }
+
+    public typealias Policy = (PolicySituation, Request) -> Shot?
 }

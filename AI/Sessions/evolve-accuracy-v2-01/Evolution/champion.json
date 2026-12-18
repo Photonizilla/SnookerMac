@@ -1,0 +1,47 @@
+{
+  "attempts": 640,
+  "deciderWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-042/individual-002/Decider.mlpackage.pt",
+  "fitness": [
+    0.0875,
+    -450.51903257989454,
+    0.18125,
+    0.1375,
+    -0.7625,
+    -0.00625,
+    59
+  ],
+  "folder": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-042/individual-002",
+  "id": "gen-042/individual-002",
+  "index": 2,
+  "modelWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-042/individual-002/Model.mlpackage.pt",
+  "origin": "mutation of gen-041/individual-004",
+  "parent": "gen-041/individual-004",
+  "pots": 59,
+  "shooterWeights": "/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/evolve-accuracy-v2-01/Evolution/generations/gen-042/individual-002/Shooter.mlpackage.pt",
+  "train": {
+    "attempts": 480,
+    "cueBallPotted": 0,
+    "drills": 480,
+    "firstContacts": 66,
+    "firstRate": 0.1375,
+    "foulRate": 0.70625,
+    "fouls": 339,
+    "meanTargetDistance": 450.51903257989454,
+    "points": 45,
+    "potRate": 0.09375,
+    "pots": 45
+  },
+  "validation": {
+    "attempts": 160,
+    "cueBallPotted": 4,
+    "drills": 160,
+    "firstContacts": 26,
+    "firstRate": 0.1625,
+    "foulRate": 0.7625,
+    "fouls": 122,
+    "meanTargetDistance": 411.799331007944,
+    "points": 14,
+    "potRate": 0.0875,
+    "pots": 14
+  }
+}

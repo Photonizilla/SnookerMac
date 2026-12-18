@@ -168,11 +168,13 @@ public final class SnookerGame {
     public func beginFrame(startingPlayer: Int = 0, reds: Int? = nil) {
         let count = reds ?? state.initialRedCount
         state = GameState(playerNames: state.players.map(\.name), redCount: count)
-        state.currentPlayer = startingPlayer % 2
+        let openingPlayer = startingPlayer % 2
+        state.openingPlayer = openingPlayer
+        state.currentPlayer = openingPlayer
         state.cueBallInHand = true
         state.ballOn = .red
         state.pending = .placeCueBallInD
-        state.commentary.append("Frame begins. \(state.players[startingPlayer % 2].name) to break.")
+        state.commentary.append("Frame begins. \(state.players[openingPlayer].name) to break.")
     }
 
     /// Initial positions of every ball for the start of a frame (Section 3 Rule 2(a)).
@@ -771,6 +773,21 @@ public final class SnookerGame {
     /// further failure from the same position is a second failure (Rule 14(d)).
     public func requestOriginalPosition() {
         guard let layout = layoutBeforeStroke else { return }
+        let unansweredAllows = {
+            switch state.pending {
+            case .afterFoul(let decision): return decision.canRequestOriginalPosition
+            case .afterMiss(let decision): return decision.canRequestOriginalPosition
+            default: return false
+            }
+        }()
+        let takenBackAllows = {
+            switch theQuestionJustAnswered?.question {
+            case .afterFoul(let decision)?: return decision.canRequestOriginalPosition
+            case .afterMiss(let decision)?: return decision.canRequestOriginalPosition
+            default: return false
+            }
+        }()
+        guard unansweredAllows || takenBackAllows else { return }
         // The question is answered and done with: there is nothing to take back.
         theQuestionJustAnswered = nil
         state.ballPositions = layout.ballPositions
@@ -1089,8 +1106,15 @@ public final class SnookerGame {
             resetBallOnForIncomingTurn()
 
             if missCalled {
+                // Rule 14(b): replacing the balls is not available when either player needs snookers
+                // before, or as a result of, the foul. Look after the penalty and after any off-table
+                // balls have been accounted for, since both affect what is still available to score.
+                let pointsLeft = remainingPoints()
+                let someoneNeedsSnookers =
+                    state.scores[0] + pointsLeft < state.scores[1]
+                    || state.scores[1] + pointsLeft < state.scores[0]
                 var decision = MissDecision(foul: foul, warningJustIssued: false, frameAwarded: false,
-                                            canRequestOriginalPosition: true)
+                                            canRequestOriginalPosition: !someoneNeedsSnookers)
                 if fullBallWasAvailable {
                     state.missCount += 1
                     if state.missCount >= 3 {
@@ -1390,6 +1414,9 @@ public final class SnookerGame {
         state.missWarning = false
         state.missWarningForNextOriginalPosition = false
         state.currentPlayer = decideTheDraw() % state.players.count
+        // Rule 17(d): if this re-spotted Black later reaches stalemate, the player who opened this
+        // final stage breaks again.
+        state.openingPlayer = state.currentPlayer
         state.commentary.append("Scores level at \(state.scores[0])-\(state.scores[1]): the Black is re-spotted. \(state.currentPlayerName) wins the draw and plays from in-hand.")
     }
 
@@ -1449,12 +1476,14 @@ public final class SnookerGame {
     /// Stalemate: the referee offers a re-rack (Section 3 Rule 17).
     public func reRack() {
         let names = state.players.map(\.name)
-        let starter = state.currentPlayer
+        let openingPlayer = state.openingPlayer
         state = GameState(playerNames: names, redCount: state.initialRedCount)
-        state.currentPlayer = starter
+        state.openingPlayer = openingPlayer
+        state.currentPlayer = openingPlayer
         state.cueBallInHand = true
         state.pending = .placeCueBallInD
-        state.commentary.append("Stalemate: the frame is re-racked. All scores are nullified.")
+        state.commentary.append(
+            "Stalemate: the frame is re-racked. All scores are nullified. \(state.currentPlayerName) to break.")
     }
 
     public func remainingPoints() -> Int {
@@ -1479,6 +1508,9 @@ public final class SnookerGame {
 /// Mutable frame state.
 public struct GameState: Sendable {
     public var players: [Player]
+    /// The player who made the frame's opening stroke. A re-rack restores this player under
+    /// Section 3 Rule 17(c), even when the turn had passed before the stalemate.
+    public var openingPlayer: Int = 0
     public var currentPlayer: Int = 0
     public var breakScore: Int = 0
     public var ballPositions: [Int: Vec2]

@@ -294,8 +294,10 @@ final class Table3D {
     /// look and comes straight back up, so it is a state to hold rather than a level to choose. While it
     /// holds, the **eye** comes down to `PlayerCamera.crouchEyeHeight` above the cloth — 150 mm — and
     /// nothing else moves: the feet stay where they are, the walk and the look carry on, and the eye
-    /// goes back up to the standing level the moment the key is let go.
+    /// eases back up to the standing level when the key is let go.
     private(set) var isCrouching = false
+    /// How far the X-key crouch has moved, from 0 standing to 1 at the crouch height.
+    private var crouch: Double = 0
     /// The **X** key: the player ducking down over the cloth, or standing back up.
     func setCrouching(_ crouching: Bool) {
         isCrouching = crouching
@@ -534,6 +536,9 @@ final class Table3D {
     /// What the camera is looking at, after the last update. Kept so the snapshot harness can
     /// project scene points onto the rendered image.
     private var gazePoint3 = simd_float3(1, 0, 0)
+    /// The camera's orientation after the last update. The walking probe uses this to verify that
+    /// translating the player never turns their view.
+    var cameraOrientation: simd_quatf { cameraNode.simdOrientation }
 
     // MARK: - Life cycle
 
@@ -3781,10 +3786,8 @@ final class Table3D {
         }
         cueNode.isHidden = false
 
-        // How far the player hits the ball: the tip's own height on the ball's face, and the angle the
-        // cue stands at — both of which the rest of this function needs for the cue's own lean.
+        // How far up or down the player's tip sits on the ball's face.
         let up = driver.spinVertical * Table.ballRadius          // follow positive
-        let lift = PhysicsWorld.cueLean(at: driver.cueElevation)
 
         // The cue stands where the hand — the player's or the game's own — has drawn it, and nowhere else:
         // while a charge is in hand the meter fills and the cue **does not move** (it stands at its rest
@@ -3815,8 +3818,7 @@ final class Table3D {
         let carried = cueAnchor ?? goal
         // The cue meets the ball where the player is hitting it. With spin set, the tip is off the
         // middle of the ball — a fraction of its radius, so up to half a ball to either side — and
-        // the cue leans in towards that point with its butt at the hand, which is the same lean that
-        // makes a ball squirt away from the side it was struck.
+        // the cue leans in towards that point with its butt at the hand.
         let aim = Vec2(cos(carried.yaw), sin(carried.yaw))
         // The striker's right, whichever way they are facing: the aim turned a quarter turn. It has
         // to be taken off the aim — a fixed direction across the table puts the tip on the wrong
@@ -3825,9 +3827,6 @@ final class Table3D {
         let across = driver.spinSide * Table.ballRadius           // to the striker's right, in millimetres
         cueTipOffset = (across: across, up: up)
         cueTipWorldOffset = right * across
-        let along = Table3D.cueSections.map(\.back).max() ?? 1400
-        let lean = atan2(across, along)      // about the vertical, towards the striker's right
-        let tilt = atan2(up, along)          // about the horizontal, upwards for follow
 
         // The cue is a stick and not a shadow, and the 3D view draws it where the physics will let it
         // lie: it is never drawn through the thing behind it, so it stands off only as far as there is
@@ -3836,27 +3835,15 @@ final class Table3D {
             gap = min(gap, Table.cueTipGap + driver.maximumCueDraw)
         }
 
-        // The node's own frame has +x along the cue towards the tip, +z to the striker's right and +y
-        // up, so the lean is a turn about y and the tilt a turn about z, taken off the line of aim.
-        // The lift goes on the tilt: standing the cue up turns +x, which points at the ball, downwards.
-        cueNode.simdOrientation = simd_quatf(angle: Float(carried.yaw) - Float(lean), axis: simd_float3(0, 1, 0))
-            * simd_quatf(angle: Float(tilt) - Float(lift), axis: simd_float3(0, 0, 1))
-        // The tip sits on the surface of the ball, where the player is aiming it, and the cue stands
-        // off from that by `gap`: measured from the middle of the ball, the tip is out at the ball's
-        // radius plus the gap along the cue's own axis, which is shorter than that along the line of
-        // aim when the tip is off to a side or the cue is stood up.
-        let reach = Table.ballRadius + gap
-        let surface = max(0, reach * reach - across * across - up * up).squareRoot()
-        let tipOnTheBall = Table3D.point(carried.position, height: Table.ballRadius)
-        // The cue's own frame in the scene: its axis towards the ball, and the face square to it — up
-        // the face, which leans with the cue, and to the striker's right.
-        let axis = simd_float3(Float(aim.x * cos(lift)), Float(-sin(lift)), Float(-aim.y * cos(lift)))
-        let faceUp = simd_float3(Float(aim.x * sin(lift)), Float(cos(lift)), Float(-aim.y * sin(lift)))
-        let faceRight = simd_float3(Float(right.x), 0, Float(-right.y))
-        cueNode.simdPosition = tipOnTheBall
-            + faceUp * Table3D.metresF(up)
-            + faceRight * Table3D.metresF(across)
-            - axis * Table3D.metresF(surface)
+        // One pose decides both where the cue points and how far back it stands. The contact is a
+        // fixed point on the ball; `gap` carries the tip away from it strictly along the cue's own axis.
+        let (lineTip, lineAxis) = PhysicsWorld.cueLine(
+            ballCentre: Vec3(carried.position.x, carried.position.y, Table.ballRadius),
+            yaw: carried.yaw, elevation: driver.cueElevation,
+            side: driver.spinSide, vertical: driver.spinVertical, gap: gap)
+        let axis = simd_float3(Float(lineAxis.x), Float(lineAxis.z), Float(-lineAxis.y))
+        cueNode.simdOrientation = simd_quatf(from: simd_float3(1, 0, 0), to: axis)
+        cueNode.simdPosition = Table3D.point(Vec2(lineTip.x, lineTip.y), height: lineTip.z)
         cueTipWorld = cueNode.simdPosition
         cueTipDistance = gap
     }
@@ -3957,13 +3944,15 @@ final class Table3D {
         // held framing is honoured: it is the body that decides whether the eye may lean in.
         let leaning = body > 0.5
         let walking = !placing && !leaning && (driver.cueHandling == .putAway || watching)
+        crouch = PlayerCamera.easedCrouch(progress: crouch, toward: isCrouching, over: dt)
         let eye: Vec2
         let eyeHeight: Double
         if walking {
             eye = driver.playerPosition
-            // Crouched down over the cloth the eye comes to the height a player ducks to, and it is the
-            // **eye** that comes down: their feet, their line of sight and their walk all carry on.
-            eyeHeight = isCrouching ? PlayerCamera.crouchEyeHeight : framing.eyeHeight
+            // The **eye** comes down over the cloth while the feet, line of sight and walk stay where they
+            // are. The eased progress keeps X from snapping between the standing and crouching views.
+            eyeHeight = framing.eyeHeight
+                + (PlayerCamera.crouchEyeHeight - framing.eyeHeight) * crouch
         } else {
             // Exactly above the cue, at `standOff` back from the ball along the line of aim — and the
             // stand-off is what gives way when the player could not stand there: walking up to the
@@ -3988,7 +3977,13 @@ final class Table3D {
             ? solved.gazePoint(distance: 3000)
             : solved.convergencePoint(aimLinePoint: anchor, converge: preset.converge)
 
-        if cameraReady {
+        if walking {
+            // Walking is translation, not a camera move. Put the eye on the feet in the same frame,
+            // rather than easing the position while the look target has already moved: the two then
+            // share the same yaw and pitch and the view cannot rock from side to side.
+            cameraNode.simdPosition = eyeInTheScene
+            cameraReady = true
+        } else if cameraReady {
             let ease = Float(1 - exp(-dt / 0.08))
             cameraNode.simdPosition = cameraNode.simdPosition + (eyeInTheScene - cameraNode.simdPosition) * ease
         } else {

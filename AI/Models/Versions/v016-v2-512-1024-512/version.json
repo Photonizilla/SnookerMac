@@ -1,0 +1,27 @@
+{
+  "session": "v2-512-1024-512",
+  "parent": "scratch",
+  "created": "2026-10-26 21:24",
+  "task": "full_exact",
+  "architecture": "relational-memory-v2",
+  "teacher": "exact",
+  "frames": 1,
+  "epochs": 40,
+  "hiddenWidths": {
+    "decider": 512,
+    "model": 1024,
+    "shooter": 512
+  },
+  "seed": 52,
+  "models": [
+    "Decider.mlmodelc",
+    "Decider.mlpackage",
+    "Decider.mlpackage.pt",
+    "Model.mlmodelc",
+    "Model.mlpackage",
+    "Model.mlpackage.pt",
+    "Shooter.mlmodelc",
+    "Shooter.mlpackage",
+    "Shooter.mlpackage.pt"
+  ]
+}

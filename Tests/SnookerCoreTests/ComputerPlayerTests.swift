@@ -62,6 +62,42 @@ final class ComputerPlayerTests: XCTestCase {
         XCTAssertLessThan(cut * 180 / .pi, 2, "and it is dead straight, so the cut is nothing")
     }
 
+    /// Model passes the chosen geometry and cue-ball target to the separate neural Shooter, whose
+    /// stroke controls are the ones the player returns.
+    func testModelAndShooterComposeTheGeometryTargetAndStroke() {
+        let driver = straightRedSetup()
+        let computer = ComputerPlayer(playerIndex: 0, difficulty: .exact)
+        guard let candidate = computer.policyCandidates(for: driver).first(where: {
+            if case .pot(let ball, _, _) = $0.intent { return ball == BallID.firstRed }
+            return false
+        }) else { return XCTFail("the setup produced no pot candidate") }
+        guard let initial = computer.playOutcome(of: candidate.shot, in: driver),
+              let cue = initial.leaf?.ballPositions[BallID.cue] else {
+            return XCTFail("the geometric candidate could not be played")
+        }
+
+        let request = Shooter.Request(candidate: candidate, cueBallTarget: cue)
+        var shooterSawTarget: Vec2?
+        computer.shotTargetPolicy = { _, _ in request }
+        computer.shooterPolicy = { _, received in
+            shooterSawTarget = received.cueBallTarget
+            var shot = received.candidate.shot
+            shot.power = min(1, max(0.03, shot.power))
+            return shot
+        }
+        guard case .shoot(let shot) = computer.nextAction(for: driver),
+              let outcome = computer.playOutcome(of: shot, in: driver) else {
+            return XCTFail("Model and Shooter did not produce a playable stroke")
+        }
+
+        XCTAssertEqual(shooterSawTarget, cue)
+        XCTAssertTrue(outcome.potted.contains(BallID.firstRed),
+                      "the composed stroke must pot the nominated ball")
+        XCTAssertEqual(outcome.firstContact, BallID.firstRed)
+        XCTAssertNil(outcome.foul)
+        XCTAssertFalse(outcome.cueBallPotted)
+    }
+
     func testTheGeometryFindsNoPotThroughABlocker() {
         // The same line, with a second red sitting in the way of the cue ball.
         let layout = BallLayout(cue: Vec2(737, 737), placed: [
@@ -71,6 +107,154 @@ final class ComputerPlayerTests: XCTestCase {
         let pots = ShotGenerator.pots(layout: layout, targets: [BallID.firstRed])
         XCTAssertTrue(pots.isEmpty, "a ball in the way of the cue ball is not a pot")
     }
+
+    func testTheGeometryFindsPotsForBallsOnEitherJaw() {
+        let cut = PocketID.bottomMiddle.cut
+        for (side, cueX, ballX) in [("right", cut.mouth.x + 250, cut.mouth.x + 55),
+                                    ("left", cut.mouth.x - 250, cut.mouth.x - 55)] {
+            let cue = Vec2(cueX, 500)
+            let ball = Vec2(ballX, -12)
+            let layout = BallLayout(cue: cue,
+                                    placed: [BallLayout.Placed(id: BallID.firstRed, position: ball)])
+            let pots = ShotGenerator.pots(layout: layout, targets: [BallID.firstRed])
+            guard let pot = pots.first else {
+                return XCTFail("no pot found for the ball on the \(side) jaw")
+            }
+            guard case .pot(let target, let pocket, _) = pot.intent else {
+                return XCTFail("the shot on the \(side) jaw was not a pot: \(pot.intent)")
+            }
+            XCTAssertEqual(target, BallID.firstRed)
+            XCTAssertEqual(pocket, .bottomMiddle)
+        }
+    }
+
+    func testTheComputerChoosesAPotForABallOnTheJaw() {
+        let cut = PocketID.bottomMiddle.cut
+        let driver = FrameDriver(playerNames: ["A", "B"])
+        driver.game.withState { state in
+            state.ballsOnTable = [BallID.cue, BallID.firstRed]
+            state.redsRemaining = 1
+            state.ballOn = .red
+            state.ballPositions[BallID.cue] = Vec2(cut.mouth.x + 250, 500)
+            state.ballPositions[BallID.firstRed] = Vec2(cut.mouth.x + 55, -12)
+            state.cueBallInHand = false
+            state.pending = nil
+        }
+        driver.syncWorldFromState()
+        driver.load(driver.game.state)
+        let computer = ComputerPlayer(playerIndex: 0, difficulty: .exact)
+        let candidates = computer.policyCandidates(for: driver)
+        XCTAssertTrue(candidates.contains {
+            if case .pot(let ball, let pocket, _) = $0.intent {
+                return ball == BallID.firstRed && pocket == .bottomMiddle
+            }
+            return false
+        }, "the network's candidate list must contain the jaw pot too")
+        guard let choice = computer.bestShot(for: driver) else {
+            return XCTFail("the computer found no shot at all")
+        }
+        guard case .pot(let ball, let pocket, _) = choice.intent else {
+            return XCTFail("the computer preferred \(choice.intent) to the ball on the jaw")
+        }
+        XCTAssertEqual(ball, BallID.firstRed)
+        XCTAssertEqual(pocket, .bottomMiddle)
+    }
+
+    func testTheComputerPotsBallsFromEitherJaw() {
+        let cut = PocketID.bottomMiddle.cut
+        for (side, cueX, ballX) in [("right", cut.mouth.x + 250, cut.mouth.x + 55),
+                                    ("left", cut.mouth.x - 250, cut.mouth.x - 55)] {
+            let driver = FrameDriver(playerNames: ["A", "B"])
+            driver.game.withState { state in
+                state.ballsOnTable = [BallID.cue, BallID.firstRed]
+                state.redsRemaining = 1
+                state.ballOn = .red
+                state.ballPositions[BallID.cue] = Vec2(cueX, 500)
+                state.ballPositions[BallID.firstRed] = Vec2(ballX, -12)
+                state.cueBallInHand = false
+                state.pending = nil
+            }
+            driver.syncWorldFromState()
+            driver.load(driver.game.state)
+            let layout = BallLayout(state: driver.game.state)
+            let pots = ShotGenerator.pots(layout: layout, targets: [BallID.firstRed])
+            guard let pot = pots.first else {
+                return XCTFail("no pot candidate on the \(side) jaw")
+            }
+            Shot(angle: pot.shot.angle, power: pot.shot.power,
+                 side: pot.shot.side, vertical: pot.shot.vertical,
+                 elevation: pot.shot.elevation).play(on: driver)
+            driver.runStrokeToRest(lookingAfterTheCue: true)
+            XCTAssertEqual(driver.lastStroke?.potted ?? [], [BallID.firstRed],
+                           "the \(side) jaw ball was potted")
+            XCTAssertEqual(driver.lastStroke?.firstContacts ?? [], [BallID.firstRed],
+                           "the cue ball met the ball before any jaw")
+            XCTAssertNil(driver.lastResult?.foul,
+                         "the \(side) jaw pot was played without a foul")
+        }
+    }
+
+
+
+    func testAComputerFollowThroughCanStrikeTheCueBallASecondTime() {
+        for vertical in [0.5, -0.5] {
+            let driver = FrameDriver(playerNames: ["A", "B"])
+            driver.game.withState { state in
+                state.ballsOnTable = [BallID.cue, BallID.firstRed]
+                state.redsRemaining = 1
+                state.ballOn = .red
+                state.ballPositions[BallID.cue] = Vec2(1000, Table.centreY)
+                state.ballPositions[BallID.firstRed] = Vec2(1000 + Table.ballDiameter + 20,
+                                                              Table.centreY)
+                state.cueBallInHand = false
+                state.pending = nil
+            }
+            driver.syncWorldFromState()
+            driver.load(driver.game.state)
+            Shot(angle: 0, power: 0.45, vertical: vertical).play(on: driver)
+            driver.runStrokeToRest(lookingAfterTheCue: true)
+            XCTAssertEqual(driver.lastStroke?.ballsTheCueTouched ?? [], [BallID.cue],
+                           "the cue followed through into the cue ball, with vertical \(vertical)")
+            XCTAssertNotNil(driver.lastStroke?.secondsUntilTheCueBallWasStruckAgain,
+                            "the second strike is timed")
+            XCTAssertTrue(driver.lastResult?.foul?.reason.contains("struck the cue ball a second time")
+                          ?? false, "and the rules call it a foul")
+        }
+    }
+
+    func testTheComputerCannotLiftACueThatIsStillFollowingThrough() {
+        let driver = FrameDriver(playerNames: ["A", "B"])
+        driver.game.withState { state in
+            state.ballsOnTable = [BallID.cue, BallID.firstRed]
+            state.redsRemaining = 1
+            state.ballOn = .red
+            state.ballPositions[BallID.cue] = Vec2(1000, Table.centreY)
+            state.ballPositions[BallID.firstRed] = Vec2(2400, Table.centreY)
+            state.cueBallInHand = false
+            state.pending = nil
+        }
+        driver.syncWorldFromState()
+        driver.load(driver.game.state)
+        Shot(angle: 0, power: 0.6, vertical: 0.4).play(on: driver)
+        var clock = Date().timeIntervalSinceReferenceDate
+        while driver.mode == .charging {
+            clock += 1.0 / 240
+            driver.updateCharge(at: clock)
+        }
+        XCTAssertEqual(driver.mode, .simulating)
+        XCTAssertTrue(driver.cueIsStillFollowingThrough,
+                      "the tip is still being carried through the ball")
+        guard let tip = driver.world.cue?.tip else { return XCTFail("the cue is on the table") }
+        driver.world.setBall(Ball(id: BallID.firstRed, color: .red,
+                                  position: Vec2(tip.x + 300, tip.y),
+                                  velocity: Vec2(-1000, 0)))
+        XCTAssertTrue(driver.aBallIsHeadingForTheCue, "a ball is coming back at the stick")
+        driver.lookAfterTheCue()
+        XCTAssertEqual(driver.cueHandling, .laid,
+                       "but a cue still following through is not lifted out of the way")
+    }
+
+
 
     func testTheGeometryFindsAWayRoundToABallItCannotSee() {
         // The cue ball and a red up the same line, with the black squarely between them: no straight line
@@ -562,7 +746,8 @@ final class ComputerPlayerTests: XCTestCase {
             let objectAt = Vec2(900, 900) + desired * Table.ballDiameter
             let aim = throwAware
                 ? ShotGeometry.throwAwareAngle(cueBall: cueStart, objectBall: objectAt,
-                                               objectDirection: desired, side: side)
+                                               objectDirection: desired, side: side,
+                                               cueSpeedAtContact: 2000)
                 : ShotGeometry.angle(of: objectAt - cueStart)
             let world = PhysicsWorld(balls: [
                 Ball(id: BallID.cue, color: .white, position: cueStart),
@@ -737,6 +922,23 @@ final class ComputerPlayerTests: XCTestCase {
         state.currentPlayer = 1
         let ours = PositionFeatures.of(state)
         XCTAssertNotEqual(theirs.values, ours.values)
+    }
+
+    func testThePlannerRemembersItsRecentDecisionsAndCanStartAFresh() {
+        let driver = straightRedSetup()
+        let computer = ComputerPlayer(playerIndex: 0, difficulty: .easy)
+        computer.aimError = 0
+        let before = computer.policySituation(for: driver)
+        XCTAssertEqual(before.values.count, PolicySituation.count)
+        XCTAssertEqual(before.history, [Float](repeating: 0, count: PolicySituation.historyCount))
+        _ = computer.nextAction(for: driver)
+        let after = computer.policySituation(for: driver)
+        XCTAssertEqual(after.history.count, PolicySituation.historyCount)
+        XCTAssertTrue(after.history.contains(1), "the most recent decision is encoded")
+        XCTAssertNotEqual(after.history, before.history)
+        computer.resetDecisionHistory()
+        XCTAssertEqual(computer.policySituation(for: driver).history,
+                       [Float](repeating: 0, count: PolicySituation.historyCount))
     }
 
     func testALearnedValueFunctionIsWhatThePlayerJudgesPositionsWith() {

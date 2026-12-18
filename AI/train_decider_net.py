@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Trains the **all-decisions** network: the pure learned player.
 
-It reads `PolicySituation` — the position's features and the rules' masks for actions, colours, free balls
-and placement cells — and answers with one action and every number the action needs: the twelve action
-logits, the six stroke labels, the sixty-four placement logits and the six colour logits.
+It reads `PolicySituation` — position features, rules masks and the last eight encoded decisions — and
+answers with one action and every number the action needs. A small explicit recurrent planner carries
+temporal context; the Core ML input remains stateless because the fixed window is part of the input.
 
     Snooker --ai-export-all /tmp/all.bin --frames 12 --hard --reds 10
     python3 train_decider_net.py /tmp/all.bin /tmp/Decider1.mlpackage --epochs 200 --hidden 256
@@ -21,13 +21,17 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-MAGIC = b"SNOOKERPA1"
+MAGIC = b"SNOOKERPA2"
 ACTIONS, SHOT, PLACEMENTS, COLOURS, OUTCOMES = 12, 6, 64, 6, 4
 LABELS = 1 + SHOT + 1 + 1
 OUTPUTS = ACTIONS + SHOT + PLACEMENTS + COLOURS
 # The format's input width (`PolicySituation.count`). The outcomes are whatever the stride leaves, so a
 # dataset from before the highest-break column still reads: four outcomes there, five after it.
-INPUTS = 240
+STATE_INPUTS = 240
+HISTORY_STEPS = 8
+HISTORY_FEATURES = 20
+HISTORY_INPUTS = HISTORY_STEPS * HISTORY_FEATURES
+INPUTS = STATE_INPUTS + HISTORY_INPUTS
 
 
 def read_dataset(path):
@@ -55,6 +59,13 @@ class DeciderNet(nn.Module):
             nn.Conv1d(hidden, hidden, kernel_size=1), nn.ReLU(),
             nn.Conv1d(hidden, 128, kernel_size=1), nn.ReLU(),
         )
+        # A fixed-window recurrent planner over the last eight decisions. The loop is explicitly unrolled,
+        # so Core ML sees a stateless graph while the player still gets temporal context.
+        self.memory = 64
+        self.memory_input = nn.Linear(HISTORY_FEATURES, self.memory)
+        self.memory_gates = nn.Linear(2 * self.memory, 2 * self.memory)
+        self.memory_candidate = nn.Linear(2 * self.memory, self.memory)
+        self.memory_fuse = nn.Linear(128 + self.memory, 128)
         self.actions = nn.Conv1d(128, ACTIONS, kernel_size=1)
         self.shot = nn.Conv1d(128, SHOT, kernel_size=1)
         self.placements = nn.Conv1d(128, PLACEMENTS, kernel_size=1)
@@ -62,15 +73,27 @@ class DeciderNet(nn.Module):
 
     def forward(self, x):
         h = self.layers(x.unsqueeze(-1))
-        shot = self.shot(h).squeeze(-1)
+        history = x[:, STATE_INPUTS:].reshape(-1, HISTORY_STEPS, HISTORY_FEATURES)
+        for step in range(HISTORY_STEPS):
+            incoming = torch.tanh(self.memory_input(history[:, step]))
+            if step == 0:
+                memory = torch.zeros_like(incoming)
+            gates = torch.sigmoid(self.memory_gates(torch.cat([incoming, memory], dim=1)))
+            update, reset = gates[:, :self.memory], gates[:, self.memory:]
+            candidate = torch.tanh(
+                self.memory_candidate(torch.cat([incoming, reset * memory], dim=1)))
+            memory = memory + update * (candidate - memory)
+        fused = torch.relu(self.memory_fuse(torch.cat([h.squeeze(-1), memory], dim=1)))
+        fused = fused.unsqueeze(-1)
+        shot = self.shot(fused).squeeze(-1)
         aim = shot[:, 0:2]
         aim = aim / (aim.norm(dim=1, keepdim=True) + 1e-6)
         shot = torch.cat([aim, torch.sigmoid(shot[:, 2:3]), torch.tanh(shot[:, 3:5]),
                           torch.sigmoid(shot[:, 5:6])], dim=1)
-        return torch.cat([self.actions(h).squeeze(-1),
+        return torch.cat([self.actions(fused).squeeze(-1),
                           shot,
-                          self.placements(h).squeeze(-1),
-                          self.colours(h).squeeze(-1)], dim=1)
+                          self.placements(fused).squeeze(-1),
+                          self.colours(fused).squeeze(-1)], dim=1)
 
 
 def main():

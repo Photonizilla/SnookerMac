@@ -1,0 +1,351 @@
+
+=== Creating the positional session ===
+$ /bin/mkdir -p /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02
+
+=== Copying the base Decider ===
+$ /bin/rm -rf /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Decider.mlmodelc
+
+=== Copying the base Decider ===
+$ /bin/cp -R /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v042-shooter-drill-ppo-v3-01/Decider.mlmodelc /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Decider.mlmodelc
+
+=== Copying the base Decider ===
+$ /bin/rm -rf /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Decider.mlpackage
+
+=== Copying the base Decider weights ===
+$ /bin/cp /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v042-shooter-drill-ppo-v3-01/Decider.mlpackage.pt /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Decider.mlpackage.pt
+
+=== Copying the base Model ===
+$ /bin/rm -rf /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Model.mlmodelc
+
+=== Copying the base Model ===
+$ /bin/cp -R /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v042-shooter-drill-ppo-v3-01/Model.mlmodelc /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Model.mlmodelc
+
+=== Copying the base Model ===
+$ /bin/rm -rf /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Model.mlpackage
+
+=== Copying the base Model weights ===
+$ /bin/cp /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v042-shooter-drill-ppo-v3-01/Model.mlpackage.pt /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Model.mlpackage.pt
+
+=== Copying the base Shooter ===
+$ /bin/rm -rf /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Shooter.mlmodelc
+
+=== Copying the base Shooter ===
+$ /bin/cp -R /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v042-shooter-drill-ppo-v3-01/Shooter.mlmodelc /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Shooter.mlmodelc
+
+=== Copying the base Shooter ===
+$ /bin/rm -rf /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Shooter.mlpackage
+
+=== Copying the base Shooter ===
+$ /bin/cp -R /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v042-shooter-drill-ppo-v3-01/Shooter.mlpackage /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Shooter.mlpackage
+
+=== Copying the base Shooter weights ===
+$ /bin/cp /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Models/Versions/v042-shooter-drill-ppo-v3-01/Shooter.mlpackage.pt /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Shooter.mlpackage.pt
+
+=== Generating spin-rich positional drills (position_foundation) ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/build/Snooker.app/Contents/MacOS/Snooker --ai-export-position /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/position-training.bin --exact --frames 80 --reds 1 --seed 9467
+  positional frame 1: 1 geometries, 9 samples, 6 successful variants
+  positional frame 2: 2 geometries, 18 samples, 12 successful variants
+  positional frame 3: 3 geometries, 27 samples, 17 successful variants
+  positional frame 4: 4 geometries, 36 samples, 22 successful variants
+  positional frame 5: 5 geometries, 45 samples, 28 successful variants
+  positional frame 6: 6 geometries, 54 samples, 34 successful variants
+  positional frame 7: 7 geometries, 63 samples, 40 successful variants
+  positional frame 8: 8 geometries, 72 samples, 46 successful variants
+  positional frame 9: 9 geometries, 81 samples, 52 successful variants
+  positional frame 10: 10 geometries, 90 samples, 58 successful variants
+  positional frame 11: 11 geometries, 99 samples, 64 successful variants
+  positional frame 12: 12 geometries, 108 samples, 70 successful variants
+  positional frame 13: 13 geometries, 117 samples, 76 successful variants
+  positional frame 14: 14 geometries, 126 samples, 82 successful variants
+  positional frame 15: 15 geometries, 135 samples, 88 successful variants
+  positional frame 16: 16 geometries, 144 samples, 94 successful variants
+  positional frame 17: 17 geometries, 153 samples, 100 successful variants
+  positional frame 18: 18 geometries, 162 samples, 106 successful variants
+  positional frame 19: 19 geometries, 171 samples, 112 successful variants
+  positional frame 20: 20 geometries, 180 samples, 118 successful variants
+  positional frame 21: 21 geometries, 189 samples, 124 successful variants
+  positional frame 22: 22 geometries, 198 samples, 130 successful variants
+  positional frame 23: 23 geometries, 207 samples, 136 successful variants
+  positional frame 24: 24 geometries, 216 samples, 142 successful variants
+  positional frame 25: 25 geometries, 225 samples, 148 successful variants
+  positional frame 26: 26 geometries, 234 samples, 154 successful variants
+  positional frame 27: 27 geometries, 243 samples, 160 successful variants
+  positional frame 28: 28 geometries, 252 samples, 166 successful variants
+  positional frame 29: 29 geometries, 261 samples, 172 successful variants
+  positional frame 30: 30 geometries, 270 samples, 178 successful variants
+  positional frame 31: 31 geometries, 279 samples, 183 successful variants
+  positional frame 32: 32 geometries, 288 samples, 189 successful variants
+  positional frame 33: 33 geometries, 297 samples, 195 successful variants
+  positional frame 34: 34 geometries, 306 samples, 201 successful variants
+  positional frame 35: 35 geometries, 315 samples, 207 successful variants
+  positional frame 36: 36 geometries, 324 samples, 212 successful variants
+  positional frame 37: 37 geometries, 333 samples, 218 successful variants
+  positional frame 38: 38 geometries, 342 samples, 224 successful variants
+  positional frame 39: 39 geometries, 351 samples, 229 successful variants
+  positional frame 40: 40 geometries, 360 samples, 234 successful variants
+  positional frame 41: 41 geometries, 369 samples, 240 successful variants
+  positional frame 42: 42 geometries, 378 samples, 246 successful variants
+  positional frame 43: 43 geometries, 387 samples, 252 successful variants
+  positional frame 44: 44 geometries, 396 samples, 258 successful variants
+  positional frame 45: 45 geometries, 405 samples, 264 successful variants
+  positional frame 46: 46 geometries, 414 samples, 270 successful variants
+  positional frame 47: 47 geometries, 423 samples, 276 successful variants
+  positional frame 48: 48 geometries, 432 samples, 282 successful variants
+  positional frame 49: 49 geometries, 441 samples, 288 successful variants
+  positional frame 50: 50 geometries, 450 samples, 294 successful variants
+  positional frame 51: 51 geometries, 459 samples, 300 successful variants
+  positional frame 52: 52 geometries, 468 samples, 306 successful variants
+  positional frame 53: 53 geometries, 477 samples, 312 successful variants
+  positional frame 54: 54 geometries, 486 samples, 318 successful variants
+  positional frame 55: 55 geometries, 495 samples, 324 successful variants
+  positional frame 56: 56 geometries, 504 samples, 330 successful variants
+  positional frame 57: 57 geometries, 513 samples, 336 successful variants
+  positional frame 58: 58 geometries, 522 samples, 342 successful variants
+  positional frame 59: 59 geometries, 531 samples, 348 successful variants
+  positional frame 60: 60 geometries, 540 samples, 354 successful variants
+  positional frame 61: 61 geometries, 549 samples, 360 successful variants
+  positional frame 62: 62 geometries, 558 samples, 366 successful variants
+  positional frame 63: 63 geometries, 567 samples, 372 successful variants
+  positional frame 64: 64 geometries, 576 samples, 378 successful variants
+  positional frame 65: 65 geometries, 585 samples, 384 successful variants
+  positional frame 66: 66 geometries, 594 samples, 390 successful variants
+  positional frame 67: 67 geometries, 603 samples, 395 successful variants
+  positional frame 68: 68 geometries, 612 samples, 401 successful variants
+  positional frame 69: 69 geometries, 621 samples, 407 successful variants
+  positional frame 70: 70 geometries, 630 samples, 413 successful variants
+  positional frame 71: 71 geometries, 639 samples, 419 successful variants
+  positional frame 72: 72 geometries, 648 samples, 424 successful variants
+  positional frame 73: 73 geometries, 657 samples, 430 successful variants
+  positional frame 74: 74 geometries, 666 samples, 436 successful variants
+  positional frame 75: 75 geometries, 675 samples, 441 successful variants
+  positional frame 76: 76 geometries, 684 samples, 446 successful variants
+  positional frame 77: 77 geometries, 693 samples, 452 successful variants
+  positional frame 78: 78 geometries, 702 samples, 458 successful variants
+  positional frame 79: 79 geometries, 711 samples, 464 successful variants
+  positional frame 80: 80 geometries, 720 samples, 470 successful variants
+wrote 720 positional candidate rows (470 successful) from 80 geometries to /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/position-training.bin
+
+=== Generating independent positional validation drills ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/build/Snooker.app/Contents/MacOS/Snooker --ai-export-position /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/position-validation.bin --exact --frames 40 --reds 1 --seed 19474
+  positional frame 1: 1 geometries, 9 samples, 6 successful variants
+  positional frame 2: 2 geometries, 18 samples, 12 successful variants
+  positional frame 3: 3 geometries, 27 samples, 17 successful variants
+  positional frame 4: 4 geometries, 36 samples, 22 successful variants
+  positional frame 5: 5 geometries, 45 samples, 28 successful variants
+  positional frame 6: 6 geometries, 54 samples, 34 successful variants
+  positional frame 7: 7 geometries, 63 samples, 40 successful variants
+  positional frame 8: 8 geometries, 72 samples, 46 successful variants
+  positional frame 9: 9 geometries, 81 samples, 52 successful variants
+  positional frame 10: 10 geometries, 90 samples, 58 successful variants
+  positional frame 11: 11 geometries, 99 samples, 64 successful variants
+  positional frame 12: 12 geometries, 108 samples, 70 successful variants
+  positional frame 13: 13 geometries, 117 samples, 76 successful variants
+  positional frame 14: 14 geometries, 126 samples, 82 successful variants
+  positional frame 15: 15 geometries, 135 samples, 88 successful variants
+  positional frame 16: 16 geometries, 144 samples, 94 successful variants
+  positional frame 17: 17 geometries, 153 samples, 100 successful variants
+  positional frame 18: 18 geometries, 162 samples, 106 successful variants
+  positional frame 19: 19 geometries, 171 samples, 112 successful variants
+  positional frame 20: 20 geometries, 180 samples, 118 successful variants
+  positional frame 21: 21 geometries, 189 samples, 124 successful variants
+  positional frame 22: 22 geometries, 198 samples, 130 successful variants
+  positional frame 23: 23 geometries, 207 samples, 136 successful variants
+  positional frame 24: 24 geometries, 216 samples, 142 successful variants
+  positional frame 25: 25 geometries, 225 samples, 148 successful variants
+  positional frame 26: 26 geometries, 234 samples, 154 successful variants
+  positional frame 27: 27 geometries, 243 samples, 160 successful variants
+  positional frame 28: 28 geometries, 252 samples, 166 successful variants
+  positional frame 29: 29 geometries, 261 samples, 172 successful variants
+  positional frame 30: 30 geometries, 270 samples, 178 successful variants
+  positional frame 31: 31 geometries, 279 samples, 183 successful variants
+  positional frame 32: 32 geometries, 288 samples, 189 successful variants
+  positional frame 33: 33 geometries, 297 samples, 195 successful variants
+  positional frame 34: 34 geometries, 306 samples, 201 successful variants
+  positional frame 35: 35 geometries, 315 samples, 207 successful variants
+  positional frame 36: 36 geometries, 324 samples, 212 successful variants
+  positional frame 37: 37 geometries, 333 samples, 218 successful variants
+  positional frame 38: 38 geometries, 342 samples, 224 successful variants
+  positional frame 39: 39 geometries, 351 samples, 229 successful variants
+  positional frame 40: 40 geometries, 360 samples, 234 successful variants
+wrote 360 positional candidate rows (234 successful) from 40 geometries to /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/position-validation.bin
+
+=== Training positional Model ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/bin/python /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/train_candidate_net.py /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/position-training.bin /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Model.mlpackage --init /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Model.mlpackage.pt --epochs 80 --hidden 1024 --batch 64 --lr 0.0002 --weight-decay 0.0001 --seed 9467 --validation /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/position-validation.bin
+Torch version 2.14.1 has not been tested with coremltools. You may run into unexpected errors. Torch 2.7.0 is the most recent version that has been tested.
+/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/lib/python3.13/site-packages/torch/jit/_trace.py:1006: FutureWarning: `torch.jit.trace` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/lib/python3.13/site-packages/torch/jit/_trace.py:1145: FutureWarning: `torch.jit.trace_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+720 candidate rows, 351 inputs, 65% chosen; mean target (0.49, 0.51)
+positional outcomes: 65% successful, 45% fouled, mean next-position value 0.514
+training on mps
+starting from /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Model.mlpackage.pt (1024 wide)
+18872902 weights
+  epoch   20  loss 0.4617  ranking   51%  target error  63.3 mm
+  epoch   40  loss 0.4339  ranking   50%  target error  50.4 mm
+  epoch   60  loss 0.4244  ranking   51%  target error  46.1 mm
+  epoch   80  loss 0.4184  ranking   51%  target error  44.5 mm
+keeping epoch 67 (target error 43.8 mm)
+trained in 110.7 s
+held out: ranking 51%, target error 43.8 mm
+wrote /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Model.mlpackage.pt
+
+Converting PyTorch Frontend ==> MIL Ops:   0%|          | 0/218 [00:00<?, ? ops/s]
+Converting PyTorch Frontend ==> MIL Ops: 100%|█████████▉| 217/218 [00:00<00:00, 9476.33 ops/s]
+
+Running MIL frontend_pytorch pipeline:   0%|          | 0/5 [00:00<?, ? passes/s]
+Running MIL frontend_pytorch pipeline: 100%|██████████| 5/5 [00:00<00:00, 738.90 passes/s]
+
+Running MIL default pipeline:   0%|          | 0/95 [00:00<?, ? passes/s]
+Running MIL default pipeline:  59%|█████▉    | 56/95 [00:00<00:00, 551.22 passes/s]
+Running MIL default pipeline: 100%|██████████| 95/95 [00:00<00:00, 212.65 passes/s]
+
+Running MIL backend_mlprogram pipeline:   0%|          | 0/12 [00:00<?, ? passes/s]
+Running MIL backend_mlprogram pipeline: 100%|██████████| 12/12 [00:00<00:00, 946.37 passes/s]
+wrote /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Model.mlpackage
+
+=== Training positional residual Shooter ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/bin/python /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/train_shooter_net.py /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/position-training.bin /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Shooter.mlpackage --init /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Shooter.mlpackage.pt --epochs 80 --hidden 512 --batch 64 --lr 0.0002 --weight-decay 0.0001 --seed 9467 --validation /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/position-validation.bin
+Torch version 2.14.1 has not been tested with coremltools. You may run into unexpected errors. Torch 2.7.0 is the most recent version that has been tested.
+/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/lib/python3.13/site-packages/torch/jit/_trace.py:1006: FutureWarning: `torch.jit.trace` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/.venv/lib/python3.13/site-packages/torch/jit/_trace.py:1145: FutureWarning: `torch.jit.trace_method` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+720 candidate rows (470 teacher-chosen), 353 inputs; turn median 0.00°
+positional outcomes: 65% successful, 45% fouled, mean next-position value 0.514
+training on mps; 577802 weights
+  epoch   20  loss 0.33394  aim  0.08°
+  epoch   40  loss 0.33195  aim  0.06°
+  epoch   60  loss 0.32424  aim  0.07°
+  epoch   80  loss 0.32280  aim  0.06°
+trained in 10.1 s; kept aim error 0.05°
+
+Converting PyTorch Frontend ==> MIL Ops:   0%|          | 0/237 [00:00<?, ? ops/s]
+Converting PyTorch Frontend ==> MIL Ops: 100%|█████████▉| 236/237 [00:00<00:00, 10980.95 ops/s]
+
+Running MIL frontend_pytorch pipeline:   0%|          | 0/5 [00:00<?, ? passes/s]
+Running MIL frontend_pytorch pipeline: 100%|██████████| 5/5 [00:00<00:00, 892.56 passes/s]
+
+Running MIL default pipeline:   0%|          | 0/95 [00:00<?, ? passes/s]
+Running MIL default pipeline:  62%|██████▏   | 59/95 [00:00<00:00, 515.92 passes/s]
+Running MIL default pipeline: 100%|██████████| 95/95 [00:00<00:00, 545.14 passes/s]
+
+Running MIL backend_mlprogram pipeline:   0%|          | 0/12 [00:00<?, ? passes/s]
+Running MIL backend_mlprogram pipeline: 100%|██████████| 12/12 [00:00<00:00, 1091.20 passes/s]
+wrote /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Shooter.mlpackage
+
+=== Compiling positional Model ===
+$ xcrun coremlcompiler compile /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Model.mlpackage /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02
+/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Model.mlmodelc/coremldata.bin
+
+=== Compiling positional Shooter ===
+$ xcrun coremlcompiler compile /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Shooter.mlpackage /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02
+/Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Shooter.mlmodelc/coremldata.bin
+
+=== Positional test frame ===
+$ /Users/nickhuang/Developer/shooterspool/SnookerMac/build/Snooker.app/Contents/MacOS/Snooker --ai-play 1 --allow-trouble --exact --decider /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Decider.mlmodelc --candidate-policy /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Model.mlmodelc --shooter /Users/nickhuang/Developer/shooterspool/SnookerMac/AI/Sessions/position-foundation-v3-02/Shooter.mlmodelc
+the model: 210 on nothing, 155 on the CPU; 155 can run on the CPU, 154 can run on the Neural Engine
+the model: 114 on nothing, 69 on the Neural Engine, 1 on the CPU; 70 can run on the CPU, 69 can run on the Neural Engine
+the model: 100 on nothing, 65 on the CPU; 65 can run on the CPU, 64 can run on the Neural Engine
+
+——— frame 1 ———
+      Computer A: the network's decision — placeCueBall(SnookerCore.Vec2(x: 669.1875, y: 777.875)) [3.7 ms neural]
+   1. Computer A: the network's shot through the Shooter — escape, -1.2° power 0.36 side +0.06 vertical -0.03 [28.1 ms neural]   ⚠️ foul: cue ball failed to contact a ball on and a miss   0–4
+      Computer B: the network's decision — playFromHere [0.4 ms neural]
+   2. Computer B: the network's shot through the Shooter — escape, 5.5° power 0.36 side +0.07 vertical -0.05 [28.8 ms neural]   0–4
+   3. Computer A: the network's shot through the Shooter — escape, 154.2° power 0.37 side +0.07 vertical -0.01 [25.0 ms neural]   ⚠️ foul: the cue struck the cue ball a second time (56 ms after the first contact)   0–8
+      Computer B: the network's decision — askTheOffenderToPlayAgain [0.6 ms neural]
+   4. Computer A: the network's shot through the Shooter — pot red 1 into topMiddle (cut 23°), 102.8° power 0.19 side +0.04 vertical +0.07 [18.7 ms neural]   ➜ 1 potted   1–8  (break 1)
+      Computer A: the network's decision — nominateColour(SnookerCore.BallColor.blue) [0.5 ms neural]
+   5. Computer A: the network's shot through the Shooter — pot Blue into bottomMiddle (cut 39°), -129.6° power 0.23 side +0.05 vertical -0.10 [4.2 ms neural]   1–8
+   6. Computer B: the network's shot through the Shooter — pot red 3 into topRight (cut 64°), 69.5° power 0.55 side +0.04 vertical -0.11 [19.9 ms neural]   1–8
+   7. Computer A: the network's shot through the Shooter — pot red 8 into bottomLeft (cut 48°), -77.7° power 0.25 side +0.02 vertical +0.02 [20.2 ms neural]   1–8
+   8. Computer B: the network's shot through the Shooter — pot red 2 into topMiddle (cut 25°), 71.6° power 0.23 side +0.03 vertical -0.08 [21.8 ms neural]   1–8
+   9. Computer A: the network's shot through the Shooter — pot red 8 into bottomLeft (cut 21°), -115.8° power 0.17 side +0.03 vertical +0.07 [17.4 ms neural]   1–8
+  10. Computer B: the network's shot through the Shooter — pot red 8 into bottomLeft (cut 43°), -120.1° power 0.14 side +0.04 vertical +0.05 [22.9 ms neural]   ⚠️ foul: cue ball pocketed   5–8
+      Computer A: the network's decision — askTheOffenderToPlayAgain [0.3 ms neural]
+      Computer B: the network's decision — placeCueBall(SnookerCore.Vec2(x: 669.1875, y: 777.875)) [0.3 ms neural]
+  11. Computer B: the network's shot through the Shooter — pot red 5 into bottomMiddle (cut 34°), -16.3° power 0.20 side +0.04 vertical -0.10 [19.8 ms neural]   5–8
+  12. Computer A: the network's shot through the Shooter — pot red 7 into bottomLeft (cut 31°), -138.6° power 0.24 side +0.01 vertical +0.11 [19.1 ms neural]   5–8
+  13. Computer B: the network's shot through the Shooter — pot red 4 into topMiddle (cut 47°), 37.2° power 0.26 side +0.03 vertical -0.12 [19.3 ms neural]   5–8
+  14. Computer A: the network's shot through the Shooter — pot red 12 into topMiddle (cut 35°), 172.3° power 0.21 side +0.07 vertical -0.04 [23.2 ms neural]   5–8
+  15. Computer B: the network's shot through the Shooter — pot red 12 into topMiddle (cut 44°), 75.2° power 0.17 side +0.03 vertical -0.06 [27.8 ms neural]   ➜ 1 potted   5–9  (break 1)
+      Computer B: the network's decision — nominateColour(SnookerCore.BallColor.pink) [0.5 ms neural]
+  16. Computer B: the network's shot through the Shooter — escape, 175.5° power 0.37 side +0.03 vertical -0.06 [10.8 ms neural]   ⚠️ foul: cue ball failed to contact a ball on and a miss   11–9
+      Computer A: the network's decision — playFromHere [0.6 ms neural]
+  17. Computer A: the network's shot through the Shooter — pot red 4 into topMiddle (cut 63°), -2.5° power 0.28 side +0.05 vertical -0.19 [19.8 ms neural]   ⚠️ foul: the cue touched a ball in play and a miss   11–15
+      Computer B: the network's decision — playFromHere [0.5 ms neural]
+  18. Computer B: the network's shot through the Shooter — pot red 4 into topLeft (cut 6°), 169.2° power 0.23 side +0.04 vertical +0.02 [21.0 ms neural]   11–15
+  19. Computer A: the network's shot through the Shooter — pot red 7 into bottomLeft (cut 35°), -129.9° power 0.21 side +0.02 vertical +0.07 [14.6 ms neural]   11–15
+  20. Computer B: the network's shot through the Shooter — pot red 7 into bottomLeft (cut 40°), -121.7° power 0.14 side +0.04 vertical +0.04 [14.7 ms neural]   ➜ 1 potted   11–16  (break 1)
+      Computer B: the network's decision — nominateColour(SnookerCore.BallColor.pink) [0.6 ms neural]
+  21. Computer B: the network's shot through the Shooter — pot Pink into topLeft (cut 10°), 93.6° power 0.16 side +0.02 vertical +0.03 [5.1 ms neural]   ⚠️ foul: pocketed a ball not on   17–16
+      Computer A: the network's decision — askTheOffenderToPlayAgain [0.3 ms neural]
+  22. Computer B: the network's shot through the Shooter — escape, -18.3° power 0.36 side +0.05 vertical -0.21 [26.2 ms neural]   ⚠️ foul: the cue touched a ball in play   23–16
+      Computer A: the network's decision — playFromHere [0.4 ms neural]
+  23. Computer A: the network's shot through the Shooter — pot red 11 into topMiddle (cut 56°), -168.5° power 0.34 side +0.08 vertical -0.06 [20.0 ms neural]   23–16
+  24. Computer B: the network's shot through the Shooter — pot red 11 into topMiddle (cut 58°), 92.2° power 0.29 side +0.03 vertical -0.08 [17.8 ms neural]   23–16
+  25. Computer A: the network's shot through the Shooter — pot red 11 into topRight (cut 14°), 20.1° power 0.24 side +0.04 vertical -0.14 [10.5 ms neural]   23–16
+  26. Computer B: the network's shot through the Shooter — safety off red 2, -179.1° power 0.32 side +0.04 vertical -0.08 [16.7 ms neural]   23–16
+  27. Computer A: the network's shot through the Shooter — pot red 5 into bottomMiddle (cut 59°), -69.3° power 0.24 side +0.05 vertical -0.11 [19.4 ms neural]   23–16
+  28. Computer B: the network's shot through the Shooter — pot red 6 into topMiddle (cut 52°), 91.4° power 0.29 side +0.03 vertical -0.07 [14.7 ms neural]   23–16
+  29. Computer A: the network's shot through the Shooter — safety off red 9, 144.6° power 0.32 side +0.03 vertical -0.07 [16.4 ms neural]   ➜ 1 potted   24–16  (break 1)
+      Computer A: the network's decision — nominateColour(SnookerCore.BallColor.pink) [0.4 ms neural]
+  30. Computer A: the network's shot through the Shooter — pot Pink into topLeft (cut 35°), 166.7° power 0.21 side +0.03 vertical -0.01 [4.2 ms neural]   ➜ 1 potted   30–16  (break 7)
+  31. Computer A: the network's shot through the Shooter — pot red 2 into topRight (cut 33°), -24.0° power 0.29 side +0.06 vertical -0.16 [17.3 ms neural]   30–16
+  32. Computer B: the network's shot through the Shooter — safety off red 13, -0.5° power 0.31 side +0.03 vertical -0.18 [16.8 ms neural]   30–16
+  33. Computer A: the network's shot through the Shooter — pot red 9 into topMiddle (cut 67°), 133.1° power 0.29 side +0.04 vertical -0.08 [24.1 ms neural]   30–16
+  34. Computer B: the network's shot through the Shooter — pot red 15 into topRight (cut 61°), -6.3° power 0.34 side +0.05 vertical -0.16 [14.6 ms neural]   30–16
+  35. Computer A: the network's shot through the Shooter — pot red 2 into topMiddle (cut 39°), 102.5° power 0.19 side +0.03 vertical +0.01 [19.1 ms neural]   ➜ 1 potted   31–16  (break 1)
+      Computer A: the network's decision — nominateColour(SnookerCore.BallColor.blue) [0.5 ms neural]
+  36. Computer A: the network's shot through the Shooter — pot Blue into bottomLeft (cut 14°), -138.9° power 0.23 side +0.02 vertical +0.00 [4.0 ms neural]   31–16
+  37. Computer B: the network's shot through the Shooter — pot red 14 into topRight (cut 67°), 19.4° power 0.40 side +0.04 vertical -0.11 [19.1 ms neural]   31–16
+  38. Computer A: the network's shot through the Shooter — pot red 5 into bottomMiddle (cut 27°), -50.3° power 0.18 side +0.03 vertical -0.10 [14.9 ms neural]   ➜ 1 potted   32–16  (break 1)
+      Computer A: the network's decision — nominateColour(SnookerCore.BallColor.blue) [0.3 ms neural]
+  39. Computer A: the network's shot through the Shooter — pot Blue into bottomLeft (cut 67°), -179.3° power 0.28 side +0.02 vertical +0.01 [4.2 ms neural]   ➜ 1 potted   37–16  (break 6)
+  40. Computer A: the network's shot through the Shooter — safety off red 11, -14.7° power 0.31 side +0.04 vertical -0.16 [11.4 ms neural]   ⚠️ foul: the cue touched a ball in play   37–20
+      Computer B: the network's decision — askTheOffenderToPlayAgain [0.3 ms neural]
+  41. Computer A: the network's shot through the Shooter — pot red 9 into topLeft (cut 54°), 121.9° power 0.41 side +0.03 vertical -0.07 [14.6 ms neural]   37–20
+  42. Computer B: the network's shot through the Shooter — pot red 14 into topRight (cut 45°), 34.7° power 0.20 side +0.03 vertical -0.10 [11.1 ms neural]   37–20
+  43. Computer A: the network's shot through the Shooter — pot red 11 into topLeft (cut 14°), 165.7° power 0.26 side +0.04 vertical +0.02 [26.3 ms neural]   37–20
+  44. Computer B: the network's shot through the Shooter — pot red 11 into topLeft (cut 47°), 177.4° power 0.22 side +0.06 vertical -0.12 [18.0 ms neural]   ➜ 1 potted   37–21  (break 1)
+      Computer B: the network's decision — nominateColour(SnookerCore.BallColor.pink) [0.5 ms neural]
+  45. Computer B: the network's shot through the Shooter — pot Pink into bottomRight (cut 32°), -13.0° power 0.26 side +0.06 vertical -0.17 [4.0 ms neural]   37–21
+  46. Computer A: the network's shot through the Shooter — pot red 13 into bottomRight (cut 21°), -44.6° power 0.16 side +0.04 vertical -0.02 [20.3 ms neural]   ➜ 1 potted   38–21  (break 1)
+      Computer A: the network's decision — nominateColour(SnookerCore.BallColor.blue) [0.4 ms neural]
+  47. Computer A: the network's shot through the Shooter — pot Blue into bottomLeft (cut 50°), 156.0° power 0.35 side +0.05 vertical -0.06 [6.1 ms neural]   38–21
+  48. Computer B: the network's shot through the Shooter — pot red 9 into topMiddle (cut 16°), 57.4° power 0.18 side +0.03 vertical -0.01 [16.3 ms neural]   38–21
+  49. Computer A: the network's shot through the Shooter — pot red 10 into bottomRight (cut 67°), -21.8° power 0.42 side +0.05 vertical -0.16 [17.3 ms neural]   38–21
+  50. Computer B: the network's shot through the Shooter — pot red 10 into bottomRight (cut 29°), -52.1° power 0.19 side +0.03 vertical -0.02 [18.6 ms neural]   ➜ 1 potted   38–22  (break 1)
+      Computer B: the network's decision — nominateColour(SnookerCore.BallColor.black) [0.4 ms neural]
+  51. Computer B: the network's shot through the Shooter — escape, 66.7° power 0.37 side +0.03 vertical +0.01 [9.7 ms neural]   38–22
+  52. Computer A: the network's shot through the Shooter — pot red 3 into bottomRight (cut 37°), -118.3° power 0.24 side +0.03 vertical +0.00 [21.3 ms neural]   38–22
+  53. Computer B: the network's shot through the Shooter — pot red 9 into topMiddle (cut 55°), 65.8° power 0.23 side +0.03 vertical -0.04 [20.6 ms neural]   ➜ 1 potted   38–23  (break 1)
+      Computer B: the network's decision — nominateColour(SnookerCore.BallColor.black) [0.3 ms neural]
+  54. Computer B: the network's shot through the Shooter — escape, 80.5° power 0.37 side +0.03 vertical +0.05 [14.5 ms neural]   ⚠️ foul: the cue struck the cue ball a second time (15 ms after the first contact)   45–23
+      Computer A: the network's decision — playFromHere [0.4 ms neural]
+  55. Computer A: the network's shot through the Shooter — safety off red 3, -34.8° power 0.31 side +0.06 vertical -0.16 [15.9 ms neural]   ➜ 1 potted   46–23  (break 1)
+      Computer A: the network's decision — nominateColour(SnookerCore.BallColor.blue) [0.3 ms neural]
+  56. Computer A: the network's shot through the Shooter — escape, 175.0° power 0.36 side +0.03 vertical -0.14 [10.2 ms neural]   ⚠️ foul: the cue struck the cue ball a second time (8 ms after the first contact) and a miss   46–28
+      Computer B: the network's decision — replaceTheBalls [0.5 ms neural]
+  57. Computer A: the network's shot through the Shooter — escape, 175.0° power 0.36 side +0.03 vertical -0.14 [10.2 ms neural]   ⚠️ foul: the cue struck the cue ball a second time (8 ms after the first contact) and a miss   46–33
+      Computer B: the network's decision — replaceTheBalls [0.5 ms neural]
+  58. Computer A: the network's shot through the Shooter — escape, 175.0° power 0.36 side +0.03 vertical -0.14 [10.3 ms neural]   ⚠️ foul: the cue struck the cue ball a second time (8 ms after the first contact) and a miss   46–38
+      frame to Computer B 46–38
+
+frames              1  (0 unfinished)
+strokes             58
+pots                15  (26% of strokes)
+fouls               12  (20.7 per 100 strokes)
+misses called       6
+points scored       46 – 38 over the run
+points a frame      42.0 a player
+highest breaks      7 and 1
+frames won          0 – 1
+shots played out    0  (0 a decision)
+wall clock          2.1 s  (36 ms a decision)
+total wall clock    2.1 s
+
+Version v043-position-foundation-v3-02 saved — deploy it from the Versions panel.
+
+*** Done ***

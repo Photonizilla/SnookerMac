@@ -49,7 +49,7 @@ universal: arm64 and x86_64.
 | After the shot | The cue does not vanish with the stroke: it is a stick on the table, still in your hand. Keep `S` down and the mouse still moves it — the follow-through, a push, or pulling it clear — and the balls are answered by it if they run into it; touching a ball with it is a foul. The follow-through runs out at 200 mm from the middle of the ball (`FrameDriver.maxFollowThrough`, the mirror of the 400 mm pull-back), or at the cloth if a stood-up cue meets it first. **A shot played by charge is a stroke the game plays for you**, and it is the hand's stroke: the charge moves nothing — the meter fills while the cue stands at its rest place off the ball — and letting go takes the cue up the way `S` does. It is drawn back to **twice** the follow-through the shot is worth over half a second (`FrameDriver.chargedPullBackOverFollowThrough`), stands at the top of the backswing for half a second, comes through and strikes the ball — accelerating up to the speed the meter set by two thirds of the way to it, so the strike is played by a cue going at exactly that speed — and follows through that length, at the shot's own speed for the first two thirds of it and braking to a stop over the last third (`FrameDriver.chargedFollowThroughLength`: 50 mm at the gentlest charge, 200 mm at full power). The cloth or a cushion stops it wherever it meets one, and what is not travelled is not owed: the stick stops there. The mouse does not drive that stick on — it may still take it **back** off the ball, which is the player's to do — and a shot played by hand with `S` keeps the hand's own follow-through, as before. **Standing up takes your hand off the stick and not the stick off the table**: whether you stay down on the shot or stand up (release `S`), the cue stays at the shot's own place while the balls run — standing up does **not** lay it at the ball — and it is still a stick the balls are answered by, only stopped. It is carried to the ball when the stroke is over, ready for the next one. Putting it away (`C`) is the one thing that takes it off the table: the player stands up with it and is then free to look and walk about while the balls run, and laying it again brings it back to the ball |
 | Spin | Hold `E` and move the mouse over the cue ball's face: across for side, up for follow, down for screw back. Works down on the shot too — hold `S` and `E` together and the mouse is the tip's, with the cue left where it is. Or drag inside the cue-ball widget, bottom right. The tip returns to the middle of the ball after every shot |
 | Swerve | Hold `B` and move the mouse up and down: the butt of the cue lifts and lowers, and the widget bottom right reads the cue's **own** angle — the elevation, from **level** right up to 90°, standing the cue on end and striking straight down. A cue held level is a level cue: the game does not hold it up for you, and finds it room where there is none (see *Cue room* below). Hold `S` with it (**S + B**) and the player is down on the shot while the cue comes up, standing up with it so their head stays above the cue. A lifted cue strikes *down* at the ball, so its spin tilts with the cue — set side spin with `E` as well and the cloth curves the shot into a swerve. The lift goes back down to level after every shot, like the tip. The aim line and the ghost are the line of the cue's own lowest angle: a swerved ball leaves them |
-| Cue room | The cue is a stick 1400 mm long and it cannot pass through a ball, a cushion or the rail. It is judged as the body it is — 9.8 mm across the tip, 22 mm across the butt — and as the **stroke**, not just the pose: the tip travels from the ball out to the drawn place, and the stick has to be clear of every place it passes through. Where the player's own pose leaves it no room the game **settles** the cue for them: the butt comes up, no further than 10°, and past that the tip goes up the ball's face (which lifts the line of the stick with it); only if even that will not do does the butt go past the 10°. The cue is never taken off the ball and never drawn through anything. The player's own changes are stopped where the room runs out — the butt cannot be laid back into a cushion, and a tip that would carry the stick into something stops there — with one exception: a **spin change** that will not fit is found room for by the game, and the spin the player asked for is what is left on the ball. The butt comes up, no further than its **first cap**, 10°; at the cap the game stops standing the cue up and **lifts the tip** instead, further up the ball's face with the side the player asked for, which lifts the line of the stick with it; if that is not enough the butt carries on to its **second cap**, 30°, with the spin unchanged; and only past both is the spin settled to what fits, at the angle the cue has been left at. `B` (or `S + B`, down on the shot) still lifts the butt by hand as far as it fits |
+| Cue room | The cue is a stick 1400 mm long and it cannot pass through a ball, a cushion or the rail. It is judged as the body it is — 9.8 mm across the tip, 22 mm across the butt — and as the **stroke**, not just the pose: the tip travels from the ball out to the drawn place, the thicker parts of the cue follow through that path, and the stick has to be clear of every place it passes through. Automatic settling reserves a further **3 mm radial gap** around every tapered length for that whole action. Where the player's own pose leaves it no room the game **settles** the cue for them: the butt comes up, no further than 10°, and past that the tip goes up the ball's face (which lifts the line of the stick with it); only if even that will not do does the butt go past the 10°. The cue is never taken off the ball and never drawn through anything. The player's own changes are stopped where the room runs out — the butt cannot be laid back into a cushion, and a tip that would carry the stick into something stops there — with one exception: a **spin change** that will not fit is found room for by the game, and the spin the player asked for is what is left on the ball. The butt comes up, no further than its **first cap**, 10°; at the cap the game stops standing the cue up and **lifts the tip** instead, further up the ball's face with the side the player asked for, which lifts the line of the stick with it; if that is not enough the butt carries on to its **second cap**, 30°, with the spin unchanged; and only past both is the spin settled to what fits, at the angle the cue has been left at. `B` (or `S + B`, down on the shot) still lifts the butt by hand as far as it fits |
 | Colour on | When the ball on is a colour of your choice, **aiming at a colour nominates it**: a striker with the Blue in their sights is playing for the Blue, and the game takes that rather than making them press a button for something they have already said with the cue. The nomination follows the cue from colour to colour until one is named **by hand** — with the buttons or `2`-`7` — from which point the choice is theirs and looking about does not change it, however far the cue wanders. The colours stay on the buttons until the stroke is played, either way, so you can always change your mind. (A cue pointed at a cushion, or at a Red, nominates nothing and leaves the last nomination standing.) |
 | Strike without choosing | Allowed, and it costs you: a stroke played with the cue on **no colour at all** — at a cushion, or at a Red — is a seven point foul and a miss (Rule 11(d)(v)-(vi)). This is the case the aim's own nomination does not reach: with the cue on a colour there is nothing to declare, because the aim has declared it |
 | Place cue ball | Click inside the "D" when in hand. It is not a commitment: press `P`, or click the ball itself, to pick it up and put it down anywhere in the D again — the cue ball is in play only once you strike it. (`P` answers **Play from here** while a question after a foul is on the screen; with the cue ball in hand and no question, it picks the ball up) |
@@ -275,8 +275,8 @@ the slate and the markings are flat paths and stay that way:
 | Cloth | The bed, cut away at each pocket's hole and nowhere else: it runs on into each throat under the cushions and the rails, which stand over it |
 | Slate | The whole footprint, with each pocket's hole cut through it |
 | Cushion | One section swept along each run, built as a solid of its own. The side is cut back under the nose at 65° to the cloth, so the nose overhangs its own foot by 16.9 mm; the top of that undercut is the **nose**, 33.3375 mm up; and on top of the nose the cushion carries a further **5 mm of plain band**, standing **square to the cloth**, so the face turns upright above its own lean and the cushion's top is 38.3375 mm. Every edge of that section is **rounded over**: 3 mm at the top, where the square side turns on to the flat, and a 3 mm fillet at the nose, where the square side is carried tangentially into the lean — so the face has no crease left in it anywhere, and only a stretch of the square band is left standing flat between the two. The **top is level** the whole way from the face back to the wood. The run stops where the jaw's round begins, and the round of 50 mm radius carries it into the pocket, carrying the same section: the side stands square above the nose and leans at **65° in the direction square to its own foot** below it, so a corner jaw and a middle pocket's are cut alike, and neither is ever left pointed. A jaw and the run it was cut from are **one surface with no round between them**: the round on the face is the same the whole length of the run and carries straight on round the jaw, with no easing out at the ends, and the edge where the two solids meet is left square on both — so the top is flat on the join line and the leaning face meets its own continuation with nothing to show. The run is carried half a millimetre on into the jaw, which is buried inside it, so the two meet flush rather than face to face, and that would flicker at a grazing angle. The cushion stops on the **line the wood stops at**: it does not run on under the rail by so much as a millimetre. The geometry probe fires at every one of those joins and reads the top back off the render to check it |
-| Rail | 95 mm of wood behind each cushion: a frame with the pockets cut into its inner edge, wrapping round the outside of each hole, its four corners taken off in the plan with a 26 mm radius. Its top is **level with the cushion's** and its edge lands **exactly on the line the cushion's top ends at**, so the two meet on one line — there is no strip of wood standing proud of the rubber and no strip of it buried under it. A step here is *visible* whether it is wood above the cushion or a chamfer across it: two edges at different heights read as the rail being out of line with the cushion, which is the seam this shape exists to avoid. The wood's **outer edge** — the arris running right round the table — is taken off with a wide **15 mm round**, so the frame's rim reads as a bull nose rather than a bare edge, and that round runs on across the cuts between the pieces: those cuts are buried between two pieces and both carry the same ramp up them. The wood's edge **beside a pocket's cut** keeps the cushion's own 3 mm round instead, so the frame's rim carries straight on into the jaw beside it, and the line the wood stops at is left square, since the cushion stands against it there. It is one round-over routine that draws them both: the radius belongs to the point of the outline rather than to the solid, and the sweep through the section reads each edge's own radius at the height it has reached. Its **cut round each pocket leans at the cushion's own 65°**: square to the cloth over the back of the rail, and carried out under the jaws' own undercut round the throat, so that at the top of the wood the cut is the mouth's width and at the level of the cloth it is the rim of the hole. A jaw's face and the wood's edge beside it are then one surface, the wood leaning away exactly where the jaw does. The width is set with the pockets: the land left between a hole and the outer edge is what the rail's own width has to leave, and 95 mm of it keeps the land at a middle pocket 12.9 mm on the pocket's centre line and keeps about 22 mm at a corner. SceneKit will not draw the whole frame as one path once the pockets' cuts are in it — it fills the table — so the wood is laid down as **one piece for each pocket**, each running from the middle of the stretch of cushion before that pocket to the middle of the stretch after it, with the pieces meeting along straight cuts across the wood |
-| Pockets | A round hole wider than the mouth — the passage's width plus the jaws' own setback on each side, and a millimetre of clearance past each foot again, 111.091 mm, and 20 mm wider again at the four **corners**, 131.091 mm — cut through the bed and dropped away, lined in black, with the rails cut back to meet it |
+| Rail | 95 mm of wood behind each cushion: a frame with the pockets cut into its inner edge, wrapping round the outside of each hole, its four corners taken off in the plan with a 26 mm radius. Its top is **level with the cushion's** and its edge lands **exactly on the line the cushion's top ends at**, so the two meet on one line — there is no strip of wood standing proud of the rubber and no strip of it buried under it. A step here is *visible* whether it is wood above the cushion or a chamfer across it: two edges at different heights read as the rail being out of line with the cushion, which is the seam this shape exists to avoid. The wood's **outer edge** — the arris running right round the table — is taken off with a wide **15 mm round**, so the frame's rim reads as a bull nose rather than a bare edge, and that round runs on across the cuts between the pieces: those cuts are buried between two pieces and both carry the same ramp up them. The wood's edge **beside a pocket's cut** keeps the cushion's own 3 mm round instead, so the frame's rim carries straight on into the jaw beside it, and the line the wood stops at is left square, since the cushion stands against it there. It is one round-over routine that draws them both: the radius belongs to the point of the outline rather than to the solid, and the sweep through the section reads each edge's own radius at the height it has reached. Its **cut round each pocket leans at the cushion's own 65°**: square to the cloth over the back of the rail, and carried out under the jaws' own undercut round the throat, so that at the top of the wood the cut is the mouth's width and at the level of the cloth it is the rim of the hole. A jaw's face and the wood's edge beside it are then one surface, the wood leaning away exactly where the jaw does. The width is set with the pockets: the land left between a hole and the outer edge is what the rail's own width has to leave, and 95 mm of it keeps the land at a middle pocket 4.9 mm on the pocket's centre line. SceneKit will not draw the whole frame as one path once the pockets' cuts are in it — it fills the table — so the wood is laid down as **one piece for each pocket**, each running from the middle of the stretch of cushion before that pocket to the middle of the stretch after it, with the pieces meeting along straight cuts across the wood |
+| Pockets | A round hole wider than the mouth — the passage's width plus the jaws' own setback on each side, and 7.799 mm of clearance past each foot again, 124.689 mm; the four **corners** have a fixed 75 mm radius, 150 mm diameter, with their centres 0.662 mm outward from the normally pushed-out position — cut through the bed and dropped away, lined in black |
 | Frame | The body below the slates, carried on **six legs**: round pillars **150 mm across**, three down each long side — the two ends of the table and the middle of it, because a table 3.57 m long wants carrying in the middle as well as at its ends. Each pillar is set in 90 mm from the outside of the frame, so the wood covers the top of it and the leg stands well in under the table, and it runs from the underside of the frame **down to the floor**, a few millimetres into the slab so the foot is buried rather than laid on the surface |
 | Shadow | The table's shadow on the carpet, **drawn rather than cast**: a soft black shape the size of the table's own plan with a 500 mm penumbra, a couple of millimetres above the carpet, half strength in the middle and unlit so that it takes no light of its own — see *The table's shadow* below for why there is no light in this room that can cast it |
 | Floor | The room's floor, and the surface a ball forced off the table lands on: a 40 mm slab whose face is at `Table.floorHeight`, 800 mm below the cloth, **three table lengths by four table widths** — 10707 x 7112 mm — centred under the table, covered in a light grey **carpet**: a loop pile a little over a centimetre from loop to loop, tiled square on the floor whatever size it is cut to (`carpetMaps`), and **wholly diffuse** (the renderer's `lambert` model, which has no specular term at all). The only things in the room that shine are the balls and the polished wood, and a sheen on a carpet under lamps reads as ice; the pile's relief is in the normal map, which is where a surface that takes no specular keeps whatever surface it has. The room's own light is a flat wash rather than the plates, which hang over the cloth and reach a couple of metres past it and no further — without it the carpet came out near-black, which is not a floor |
@@ -291,13 +291,13 @@ it is still on the table, in the throat between the jaws.
 
 **The hole is wider than the throat, and set out well past it.** Its diameter is the passage's 78 mm
 plus the jaws’ own setback of 15.5455 mm — the cushion's undercut measured at the level of the cloth,
-33.3375 / tan 65° — on each side, and then `pocketHoleClearance` of 1 mm past each foot again, which is
-111.091 mm. Without the clearance it would be 109.091 mm, exactly the passage's width where the jaws'
-feet meet the cloth; the clearance puts the rim a millimetre outside each foot, where the jaw's own
-lean overhangs it and the extra cloth's edge is tucked out of sight. And the **corners'** holes are
-opened out by `cornerPocketHoleExtra` of 20 mm more than that again, 131.091 mm, because a corner takes
-the ball off two cushions at once and the wood round it has the room to give; a middle pocket's has not,
-its rim already being within 13 mm of the table's outer edge, so it is left as it is. Its middle is carried
+33.3375 / tan 65° — on each side, and then `pocketHoleClearance` of 7.799 mm past each foot again, which is
+124.689 mm. Without the clearance it would be 109.091 mm, exactly the passage's width where the jaws'
+feet meet the cloth; the clearance carries the rim through both points where the bottom of the throat
+meets the wood. And the **corners'** holes are
+opened out by `cornerPocketHoleExtra` of 25.3110 mm more than that again, 150.000 mm, because a corner
+takes the ball off two cushions at once; a middle pocket's has not,
+its rim already being within 6.1 mm of the table's outer edge, so it is left as it is. Its middle is carried
 `passageLength` down the passage and then out along the
 outward of **every cushion the pocket is cut in**, by that setback plus a further `pocketHolePull` of
 20 mm: a corner is cut into two cushions, so its hole moves 35.5455 mm in x and 35.5455 mm in y — 50.3
@@ -305,8 +305,9 @@ mm along its own 45° diagonal — and a middle pocket's 35.5455 mm square to it
 
 That last figure is the one that sets how a pocket plays. The cloth carries a ball until its centre
 crosses the hole's rim, so pulling the hole out moves the drop further into the throat: a middle
-pocket's rim now sits **19 mm** beyond the mouth (the 20 mm pull less the millimetre the hole is cut
-past the jaws), and a corner's rim **52.6 mm** along the diagonal — the same pull and clearance, with
+pocket's rim now sits **12.2 mm** beyond the mouth (the 20 mm pull less the 7.799 mm the hole is cut
+past the jaws), and a corner's rim **43.8 mm** along the diagonal — after its centre moves 0.662 mm
+outward, with
 the corner's own 20 mm of extra hole coming off the near side of it. The corner still takes a ball run
 along the cushion: the physics probe rolls one in and it is potted with its centre 37 mm inside the
 hole's rim, as a middle pocket takes one rolled
@@ -326,10 +327,10 @@ which is why the wood is 38.3375 mm high there, level with the cushion — and *
 carried outwards at the cushion's own 65° to the cloth, which is the undercut a jaw carries, over the
 rest of the depth. So at the **top of the wood** the cut is the **mouth's** own width, 78 mm, and lands
 on the line the jaws' noses stand on; at the **level of the cloth** it has opened to exactly the **line
-the jaws' feet stand on**, 109.091 mm — the hole itself is cut 111.091 mm, a millimetre past each foot, so
-its rim runs just outside the wood's edge and under the jaw's own overhang, and at a corner 131.091 mm
-(`cornerPocketHoleExtra` again), so there the rim runs 11 mm past the foot; and the cut goes on
-widening to the bottom of the slab. A jaw's face and the
+the jaws' feet stand on**, 109.091 mm — the hole itself is cut 124.689 mm, 7.799 mm past each foot, so
+its rim passes through the cloth-level throat/wood seam, and at a corner 150.000 mm
+(`cornerPocketHoleExtra` again), with the centre moved to the requested position for its fixed 75 mm
+radius; and the cut goes on widening to the bottom of the slab. A jaw's face and the
 wood's edge beside it are one and the same surface — square to the cloth over the band, leaning at 65°
 under it — rather than the wood standing square to the cloth the whole way down where the jaw leans
 away from it. The two ends of the cut are the exception: they stand on the line the wood stops at,
@@ -417,11 +418,9 @@ than across it, is gone.)
 nose — the undercut over the 33.3375 mm **from the nose down to the cloth**, rather than down to the
 bottom of it — so the
 passage is 78 + 2 × 15.5455 = 109.091 mm wide where the jaws meet the cloth, and the hole is cut
-`pocketHoleClearance` of 1 mm wider than that on each side, 111.091 mm, so its rim stands a millimetre
-outside the foot rather than exactly on it — and at a corner `cornerPocketHoleExtra` of 20 mm more
-again, 131.091 mm, so there it stands 11 mm outside. The probe measures the two against each other:
-the rim comes out **1.00 mm outside** the side where it crosses the cloth at a middle pocket, and
-**11.00 mm** at a corner.
+`pocketHoleClearance` of 7.799 mm wider than that on each side, 124.689 mm — and at a corner
+`cornerPocketHoleExtra` of 25.3110 mm more again, 150.000 mm, with the requested outward
+ten-millimetre centre shift from the previous placement.
 
 The side is *shaded* as the one surface it is, rather than a facet at a time: it carries a normal at
 every step of the path, each the surface of the two steps meeting there averaged together and shared
@@ -765,9 +764,10 @@ Rule numbers below are Section 3 of the May 2022 rulebook unless stated otherwis
 - Pocket openings 78 mm at every pocket: the four corners (Section 1 Rule 1(g)) and the two middle
   pockets, which this table cuts to the corner width rather than the rule book's 98 mm. Each is
   measured between the two rounded jaw tips and carried out by a passage of that width — 45° at a
-  corner, square to the cushion at a middle pocket — to a round hole of 111.091 mm, which is the
-  passage plus the jaws' own 15.5455 mm setback on each side and a further 1 mm of clearance past
-  each foot; the corners' holes are `cornerPocketHoleExtra` of 20 mm wider again, 131.091 mm, the
+  corner, square to the cushion at a middle pocket — to a round hole of 124.689 mm, which is the
+  passage plus the jaws' own 15.5455 mm setback on each side and a further 7.799 mm of clearance past
+  each foot; the corners' holes are `cornerPocketHoleExtra` of 25.3110 mm wider again, 150.000 mm, with
+  a 75 mm radius, the
   middle pockets' being left as they are.
 - Baulk line 737 mm from the baulk cushion, "D" radius 292 mm (Section 1 Rule 1(d)-(e)).
 - Spots: brown on the baulk line, yellow/green at the corners of the D (yellow on the
@@ -909,7 +909,8 @@ Rule numbers below are Section 3 of the May 2022 rulebook unless stated otherwis
 - The non-offender then has three choices (Rule 14(b)): play from the position left
   themselves; ask the offender to play again from there; or have every ball replaced and the
   offender play again from the original position, with the ball on restored to whatever it
-  was. A request to replace the balls also voids the free ball option (Rule 12(f)), and the
+  was. Replacing the balls is not offered when either player needs snookers before or as a result
+  of the foul. A request to replace the balls also voids the free ball option (Rule 12(f)), and the
   Foul and a Miss sequence carries on from the replaced position, so a further failure is a
   second failure. Both "play from the position left" choices leave the balls where they lie and
   put the player who plays next on the ball on for a new turn (Red while any is left); only the
@@ -980,7 +981,7 @@ Sources/SnookerCore/          framework target: pure logic, no AppKit
   FrameDriver.swift           stroke pipeline: physics -> events -> adjudication -> next state
   PlayerCamera.swift          where the player's eye is and what it is looking at
   ShotPlan.swift              the geometry the computer aims by: pots, safeties, escapes
-  ComputerPlayer.swift        the computer player: choosing a stroke, answering the questions
+  ComputerPlayer.swift        the computer player: decisions, geometry and the physics-verified Shooter
   ComputerMatch.swift         two computers playing a frame out, headless
 Sources/SnookerApp/           app target: the Mac app
   main.swift                  NSApplication, window, menu, and the two layers of the window
@@ -989,10 +990,10 @@ Sources/SnookerApp/           app target: the Mac app
   GameAudio.swift             the sounds: what each contact plays, and the engine that plays it
   Snapshots.swift             offscreen renders and text reports, for checking the 3D view
   ComputerOpponent.swift      the headless harness: playing frames, timing them, probing them
-  LearnedValue.swift          the Core ML value function, when there is a model to load
+  LearnedValue.swift          Core ML loading for the decision, value and Shooter-target models
 Tests/SnookerCoreTests/       test target: 271 tests (85 rules, 69 physics, 67 end-to-end, 12 camera,
                               38 computer player)
-AI/                           how a value function is trained, converted and measured (see its README)
+AI/                           decision, value and Shooter-model training, conversion and measurement
 Scripts/build-app.sh          optional command-line build that assembles build/Snooker.app
 ```
 
@@ -1198,7 +1199,9 @@ owns the authoritative ball layout (positions and spotting).
   clearance. And what is judged is the **stroke** and not just the pose: the tip travels from the ball
   out to the drawn place, so the cue has to be clear of every place it passes through on the way, which
   is the cue with its girth carried on past the butt by the distance the butt itself moves
-  (`PhysicsWorld.cueFits`). The ball right against a cushion is the hard case: the tip has to tuck
+  (`PhysicsWorld.cueFits`). Automatic fitting also reserves `PhysicsWorld.fittingClearance` (3 mm) around
+  every tapered length, so the shaft does not graze an obstacle when its thicker part reaches a place the
+  tip has already passed. The ball right against a cushion is the hard case: the tip has to tuck
   under the nose at the ball and come back out through the gap the leaning face leaves it. A cue at the
   bottom of the lift, judged as a line down its middle, would clear a cushion 69 mm behind the ball at
   a 10° lift; judged as the stick it is, it needs 100 mm. Held level it clears none at all, which is
@@ -1262,9 +1265,12 @@ owns the authoritative ball layout (positions and spotting).
   side spin does. The two arms point opposite ways, so the spins enter as a **sum** —
   `u = (v_a − v_b) + (w_a + w_b) × r n`. The impulse that takes that slip away on two equal spheres is
   a **seventh** of it — the two centres' own changes are `2 J`, and the spin the impulse gives them
-  carries `5 J` back to the contact — and it is capped at `ballFriction` (0.06) of the normal impulse.
-  That cap is what a real throw is bounded by: an object ball leaves at no more than `atan(0.06)`,
-  about **3.4°**, inside the line of the cue, however hard the shot, and turns as it goes.
+  carries `5 J` back to the contact — and it is capped at μ times the normal impulse. The coefficient
+  is speed-dependent, following Dr. Dave Alciatore's TP A-14 fit:
+  `μ = 0.009951 + 0.108 exp(-1.088 v_r)`. Here `v_r` is the magnitude of the relative velocity of the
+  two contacting surface points projected on to the contact's tangent plane, in **metres per second**.
+  Slow contacts consequently grip and throw more than fast ones, while the coefficient approaches
+  `0.009951` as slipping becomes rapid.
 
   **The cloth is part of the collision too**, and this is where a good deal of the throw comes from.
   The impulse above has a *vertical* part — from the line of centres when the two balls are at
@@ -1344,7 +1350,9 @@ owns the authoritative ball layout (positions and spotting).
   is the same rubber, cut off where the pocket begins, and the section swept along a run is swept
   round the jaw's own 50 mm round, so a ball meets a jaw's nose above its equator exactly as it
   meets a run's and the whole collision above is shared — restitution, friction, the run taken off,
-  the grip and the lift. A ball fired at a jaw at 30° comes off at the angle the straight cushion
+  the grip and the lift. The collider is only the visible arc, from the cushion tangent to the
+  throat or hole tangent; the unused back of the mathematical circle is not solid, and neither
+  end of a throat is a rounded capsule beyond the surface drawn there. A ball fired at a jaw at 30° comes off at the angle the straight cushion
   gives it, to within a degree, and comes away turning rather than merely reflected. A ball's centre
   has to pass into the pocket — through the mouth into the passage, or into the hole — before it is
   potted: a ball
@@ -1525,10 +1533,11 @@ tree over the shots, because three plies of the whole candidate list is the prod
 of them.
 
 **A pot is aimed at the ball's own throw.** Two balls meet with friction, and the object ball leaves the
-line of centres by as much as `atan(0.06)` — 3.4° — thrown by the cut and by the cue ball's side spin; the
-cue ball leaves across the cue's line by its **squirt** as well. `ShotGeometry.throwAngle` is the contact
-model on the physics' own terms: the normal impulse `(1+e)·V·cos(cut)/2`, what slides at the touch
-`2.5·side·V − V·sin(cut)`, the friction `min(slip/7, μ·jn)`, and the object ball `atan(jt/jn)` off the line.
+line of centres by `atan(μ)` at most, thrown by the cut and by the cue ball's side spin; the cue ball
+leaves across the cue's line by its **squirt** as well. `ShotGeometry.throwAngle` is the contact model on
+the physics' own terms: the normal impulse `(1+e)·V·cos(cut)/2`, what slides at the touch
+`2.5·side·V − V·sin(cut)`, the speed-dependent TP A-14 coefficient evaluated at that tangential speed,
+the friction `min(slip/7, μ·jn)`, and the object ball `atan(jt/jn)` off the line.
 `ShotGeometry.throwAwareAim` turns the ghost ball round the object ball by that throw and points the cue at
 **that** ghost, less the squirt — so the ghost aimed at and the line the path's own clearance is checked
 against are the same one. `ComputerPlayer.tune` builds the aim again for every side spin it tries instead
@@ -1688,6 +1697,22 @@ What it is not, yet: it has no picture of a shot's *position play* beyond one pl
 and no policy of its own — the shots are proposed by the geometry, not by anything learned. Both are what
 a value **and policy** network would bring. The value half has been built; see below.
 
+### The neural player: Decider, Model and Shooter
+
+The Exact + Deep Learned player uses three distinct roles:
+
+* **Decider** reads the position and the rules masks and chooses the action.
+* **Model** scores each geometric candidate and, for the best one, predicts the cue ball's desired
+  resting point. It does not predict power, spin, lift or a final aim.
+* **Shooter** is a third neural network. It takes the full position, winning geometry and target, and
+  predicts aim adjustment, power, side spin, vertical spin and elevation together.
+
+Model and Shooter share one dataset which records the cue-ball endpoint and stroke left by the Exact
+teacher, so Model learns a reachable target and Shooter learns the corresponding controls. Legacy
+direct-stroke models remain loadable as a rollback path; their seven-number output is recognised and
+bypasses the new split. The AI model and Studio session folders are intentionally empty after the reset;
+the next Full Exact training run creates the first new version.
+
 ### Judging a position with a learned network
 
 That judgement — `ComputerPlayer.value(of:result:)` — is the one place in the player where a learned model
@@ -1779,8 +1804,8 @@ The geometry probe reads the jaws off the model the renderer builds from: the 56
 used to be leaned at appears nowhere — they stand at **65.0°** to the cloth at a corner jaw and at a
 middle pocket's alike, and the same 65.0° at the end of the round and where they run into the wood. It reads
 the depth of a jaw's foot behind its nose — 16.9 mm, the cushion's own undercut — and measures the
-hole's rim against the jaw's own side where that side crosses the level of the cloth: **1.00 mm
-outside** it at a middle pocket and **11.00 mm** at a corner — the clearance the hole is cut by,
+hole's rim against the jaw's own side where that side crosses the level of the cloth: **7.80 mm
+outside** it at a middle pocket and **33.56 mm** at a corner — the clearance the hole is cut by,
 the corner's being that much more — to a tenth of a millimetre. It also reports how many triangles
 each jaw solid is drawn with and the heights its
 sides span, and reads the normals back off the built jaw to report how far the shading of its side
