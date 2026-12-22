@@ -31,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         container.addSubview(table3DView)
         table3D = Table3D(view: table3DView)
 
-        let view = SKView(frame: rect)
+        let view = GameView(frame: rect)
         view.ignoresSiblingOrder = true
         view.preferredFramesPerSecond = 120
         view.autoresizingMask = [.width, .height]

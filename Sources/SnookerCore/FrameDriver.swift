@@ -128,18 +128,26 @@ public final class FrameDriver {
     /// cue is not theirs to steer and their feet are their own.
     ///
     /// It is the one thing the cue's own handling cannot say. A player who is watching stands where they
-    /// like and looks where they like, exactly as one who has put the cue away does — but the cue **stays
-    /// laid**, because it is the other player's and they are about to strike with it. Set by whoever knows
-    /// whose turn it is; the game itself takes no view.
+    /// were playing and looks where they like. Handing the table over stands them and puts their cue away
+    /// in place; the next player's own cue handling lays their cue again. Set by whoever knows whose turn
+    /// it is; the game itself takes no view.
     public var isWatching = false {
+        willSet {
+            // The watcher stays where the player was standing. Capture the stance before changing
+            // `isWatching`, because that is what makes `playerPosition` read the walking position
+            // instead of the position behind the cue.
+            if newValue, !isWatching {
+                walkingPosition = playerPosition
+            }
+        }
         didSet {
-            // The watcher's feet come clear of the table as they take it up. The walk keeps the player's
-            // body clear of the wood and **does nothing at all** while it is not clear already, so a player
-            // whose feet are inside the margin cannot take a step in any direction — and the place a
-            // player starts from is a stand-off from the ball, which is inside it. Putting the cue away
-            // pushes them clear (`clearOfTheTable`); this is the same step back, taken when the player
-            // stops being at the table and starts watching from it.
-            if isWatching, !oldValue { walkingPosition = PlayerWalk.clearOfTheTable(walkingPosition) }
+            guard isWatching, !oldValue else { return }
+            // Handing the table to somebody else changes posture, not place: stand up and put the
+            // player's cue away without walking them anywhere or touching their line of sight.
+            cancelCueAction()
+            standUp()
+            world.cue = nil
+            cueHandling = .putAway
         }
     }
 
@@ -2035,6 +2043,11 @@ public final class FrameDriver {
         isAskingAboutANewFrame = false
         isAskingAboutAReRack = false
         isAskingAboutANewGame = false
+        // ESC can open the new-game question while the balls are still running. The rules state has not
+        // yet been given the stroke, so asking it what mode comes next here would put the frame back at
+        // the table and strand the moving balls. Carry on means leaving that simulation alone; its own
+        // finishStroke will settle the next mode when the stroke actually comes to rest.
+        guard mode != .simulating else { return }
         decideNextMode()
     }
 

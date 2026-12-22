@@ -539,6 +539,8 @@ final class Table3D {
     /// The camera's orientation after the last update. The walking probe uses this to verify that
     /// translating the player never turns their view.
     var cameraOrientation: simd_quatf { cameraNode.simdOrientation }
+    /// The camera's heading after the last update, before the next turn can replace the cue's aim.
+    private(set) var cameraYaw: Double?
 
     // MARK: - Life cycle
 
@@ -3930,6 +3932,7 @@ final class Table3D {
 
         let preset: PlayerCamera.Preset = placing ? .standing : upright
         let yaw = placing ? 0 : (watching ? lookYaw : driver.aimAngle)
+        cameraYaw = yaw
         // The gaze the player has chosen, plus however much the body has tilted getting down.
         let pitch = placing
             ? PlayerCamera.Preset.standing.pitch

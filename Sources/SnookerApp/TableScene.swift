@@ -3,6 +3,51 @@ import SpriteKit
 import SnookerCore
 import QuartzCore
 
+/// The SpriteKit view that owns the game's pointer rectangle.
+///
+/// Hiding the cursor with `NSCursor.hide()` is not permanent: AppKit can show it again when the window,
+/// cursor rectangle or application activation state changes. While the game has the mouse, this view
+/// therefore gives the whole window a transparent cursor. Even if the system re-displays the pointer,
+/// what it draws is invisible.
+final class GameView: SKView {
+    private static let invisibleCursor: NSCursor = {
+        let size = NSSize(width: 16, height: 16)
+        let image = NSImage(size: size)
+        image.lockFocus()
+        NSColor.clear.setFill()
+        NSBezierPath(rect: NSRect(origin: .zero, size: size)).fill()
+        image.unlockFocus()
+        return NSCursor(image: image, hotSpot: .zero)
+    }()
+
+    var hidesThePointer = false {
+        didSet {
+            guard hidesThePointer != oldValue else { return }
+            if hidesThePointer {
+                Self.invisibleCursor.set()
+            } else {
+                NSCursor.arrow.set()
+            }
+            window?.invalidateCursorRects(for: self)
+        }
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if hidesThePointer {
+            addCursorRect(bounds, cursor: Self.invisibleCursor)
+        }
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if hidesThePointer {
+            Self.invisibleCursor.set()
+        } else {
+            super.cursorUpdate(with: event)
+        }
+    }
+}
+
 /// Renders the table and HUD, and turns mouse/keyboard input into game actions.
 final class TableScene: SKScene {
 
@@ -137,7 +182,8 @@ final class TableScene: SKScene {
     /// The mode whose difficulty is being chosen now, if the player is part-way through answering the
     /// new-game question: picking a mode with a computer in it asks one more thing.
     private var modeAwaitingADifficulty: GameMode?
-    /// True while a game between two computers is **paused**: the question is up and neither of them plays.
+    /// True while a game between two computers is **paused**: neither of them begins a decision while the
+    /// question is up. A stroke already running keeps moving.
     private(set) var theGameIsPaused = false
 
     /// The ESC menu's **Deep Learned** switch. It only has a meaning in the Exact mode: there it chooses
@@ -183,7 +229,8 @@ final class TableScene: SKScene {
 
     /// What **Escape** does. It asks about a new game and puts the question away again — except in a game
     /// between two computers, where there is nobody at the table to ask and the question is a **pause**:
-    /// the picture stops where it is until the player says to carry on.
+    /// neither computer starts a new decision until the player says to carry on, while a stroke already
+    /// running keeps moving.
     func escapePressed() {
         if controller.isAskingAboutANewGame {
             keepPlaying()
@@ -2297,6 +2344,7 @@ final class TableScene: SKScene {
         guard hide else { giveTheMouseBack(); return }
         thePlaceToGiveThePointerBack = NSEvent.mouseLocation
         CGAssociateMouseAndMouseCursorPosition(0)  // off: the pointer stops following the mouse
+        (view as? GameView)?.hidesThePointer = true
         // With the pointer hidden there is nothing to see, but the *window* under it still matters: the
         // mouse's movements are reported to whatever window the pointer is over, so the pointer is put in
         // the middle of this one, to be sure they are reported here.
@@ -2380,6 +2428,7 @@ final class TableScene: SKScene {
         }
         giveTheCursorBack()
         pointerIsHidden = false
+        (view as? GameView)?.hidesThePointer = false
     }
 
     /// **Control**: the pointer in the player's hand, or the mouse in the game's. A tap either way — the
@@ -2758,9 +2807,14 @@ final class TableScene: SKScene {
         applyWalking(dt: dt)
         // Whose turn it is decides whether the mouse is the player's own head or the cue's. While the
         // computer is at the table the player is only watching — and the moment that begins, the watcher
-        // takes up the aim the computer is facing along, so that the view does not jump.
+        // keeps the heading the human was already looking along. Do not read `controller.aimAngle`
+        // here: the computer may already have replaced it with its chosen shot before its first frame.
         let watching = theComputerIsAtTheTable
-        if watching, !controller.isWatching { watchingYaw = controller.aimAngle }
+        if watching, !controller.isWatching {
+            watchingYaw = viewMode == .firstPerson
+                ? (table3D?.cameraYaw ?? controller.aimAngle)
+                : controller.aimAngle
+        }
         controller.isWatching = watching
         controller.updateCharge(at: CACurrentMediaTime())
         // The mouse's travel is handed to the stroke **before** the frame's steps, and the stick is carried by

@@ -231,6 +231,34 @@ final class FrameDriverTests: XCTestCase {
         XCTAssertEqual(d.mode, .placingCueBall)
     }
 
+    /// ESC can be pressed while a stroke is running. Asking about a new game must leave that stroke
+    /// moving, and carrying on must return to the simulation rather than settling the old rules state
+    /// and stranding the balls at the table.
+    func testCarryingOnFromTheNewGameQuestionDoesNotStopARunningStroke() {
+        let d = driver()
+        XCTAssertTrue(d.placeCueBall(at: Vec2(600, 889)))
+        d.shoot(angle: .pi, power: 0.85, side: 0, vertical: 0.2)
+        letTheTipLetGo(d)
+        XCTAssertEqual(d.mode, .simulating)
+
+        d.askToStartANewGame()
+        let beforeQuestionFrame = d.balls.map(\.position)
+        d.update(dt: 1.0 / 120.0)
+        let justBeforeCarryingOn = d.balls.map(\.position)
+        XCTAssertEqual(d.mode, .simulating, "the stroke keeps running while the question is up")
+        XCTAssertTrue(zip(beforeQuestionFrame, justBeforeCarryingOn).contains {
+            $0.distance(to: $1) > 0.01
+        }, "and the balls continue to move")
+
+        d.keepPlaying()
+        XCTAssertEqual(d.mode, .simulating, "carrying on preserves the running stroke")
+        d.update(dt: 1.0 / 120.0)
+        let afterCarryingOn = d.balls.map(\.position)
+        XCTAssertTrue(zip(justBeforeCarryingOn, afterCarryingOn).contains {
+            $0.distance(to: $1) > 0.01
+        }, "and they keep moving after ESC resumes")
+    }
+
     /// There is only ever one question on the screen: each of the three puts the others away.
     func testAskingOneQuestionPutsTheOthersAway() {
         let d = driver()
@@ -1500,6 +1528,24 @@ final class FrameDriverTests: XCTestCase {
         XCTAssertEqual(d.cueHandling, .laid)
         XCTAssertNotNil(d.cueOnTheTable)
         XCTAssertEqual(d.mode, .simulating, "the stroke is still the stroke")
+    }
+
+    /// When the other player takes the table, the human stands up and puts their cue away without
+    /// being moved. Their feet are the position from which they were playing, not the default walking
+    /// place or a point pushed clear of the table.
+    func testHandingTheTableToAnotherPlayerLeavesTheHumanStandingInPlaceWithoutACue() {
+        let d = cueActionSetupInTheOpen()
+        XCTAssertTrue(d.beginCueAction())
+        let standingAt = d.playerPosition
+        XCTAssertTrue(d.isDownOnTheShot, "the human is down over the shot before the handoff")
+
+        d.isWatching = true
+
+        XCTAssertLessThan(d.playerPosition.distance(to: standingAt), 1e-9,
+                          "the watcher stays at the place where the human was standing")
+        XCTAssertFalse(d.isDownOnTheShot, "but stands up")
+        XCTAssertEqual(d.cueHandling, .putAway, "and puts their cue away")
+        XCTAssertNil(d.cueOnTheTable)
     }
 
     /// The cue can be drawn back 400 mm, and stood right up to 90°.
