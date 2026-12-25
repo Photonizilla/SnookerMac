@@ -3,12 +3,12 @@ import SnookerCore
 
 /// The game's sound: every contact the frame reports, played as it happens.
 ///
-/// **The sounds are made here, in code.** The project carries no assets and is written from scratch,
-/// and a table's noises are simple enough to build: a click is a burst of noise through a narrow band
-/// that dies away in a few tens of milliseconds, and a knock is the same with a low resonance under it
-/// for body. Each material is a handful of numbers — where its noise is centred, how sharply, and how
-/// fast it falls away — and a few variants of each, so that a break of fifteen balls is not one sample
-/// played over and over.
+/// **Recorded samples come first.** The app bundles FLAC recordings for the cue ball, ball-on-ball,
+/// cushion, throat, rail and drop sounds, and `init` loads them by material. Where a material has no
+/// recording, or a file is missing or unreadable, the code synthesises a stand-in: a click is a burst of
+/// noise through a narrow band that dies away in a few tens of milliseconds, and a knock is the same
+/// with a low resonance under it for body. The synthesiser keeps a few variants of each so that a
+/// repeated contact is not always the same sample.
 ///
 /// **Nothing here decides what happens.** The physics reports every contact as `FrameDriver.Impact` —
 /// what, where, and how hard — and this only turns that into sound: nothing is played that was not

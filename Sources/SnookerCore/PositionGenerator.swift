@@ -71,58 +71,114 @@ public enum Normal {
 /// left, and a player at the table.
 public enum PositionGenerator {
 
+    public struct GenerationError: Error, CustomStringConvertible, Equatable, Sendable {
+        public let ballID: Int
+        public let redCount: Int
+        public let layoutsAttempted: Int
+
+        public var description: String {
+            "Could not place ball \(ballID) in a \(redCount)-red layout after \(layoutsAttempted) attempts."
+        }
+    }
+
+    private static let layoutsToTry = 32
+    private static let positionsToTryPerBall = 400
+
     /// `count` positions, each with `reds` reds on the table, from one seed.
-    public static func positions(count: Int, reds: Int = 15, seed: UInt64) -> [GameState] {
+    public static func positions(count: Int, reds: Int = 15, seed: UInt64) throws -> [GameState] {
         var generator = SeededRandom(seed: seed)
-        return (0..<max(0, count)).map { _ in random(reds: reds, using: &generator) }
+        var result: [GameState] = []
+        result.reserveCapacity(max(0, count))
+        for _ in 0..<max(0, count) {
+            result.append(try random(reds: reds, using: &generator))
+        }
+        return result
     }
 
     /// One position, laid out with `random`.
-    public static func random(reds: Int, using random: inout SeededRandom) -> GameState {
-        var state = SnookerGame(playerNames: ["A", "B"], reds: max(0, min(15, reds))).state
+    public static func random(reds: Int, using random: inout SeededRandom) throws -> GameState {
+        try randomLayout(reds: reds, using: &random,
+                         layoutAttempts: layoutsToTry, positionsPerBall: positionsToTryPerBall)
+    }
 
-        // Every ball somewhere of its own: a ball's centre has to be on the cloth (a radius inside the
-        // cushion line) and a diameter clear of every other ball. Nothing else is required of it — a
-        // position a frame would never reach is exactly what is wanted.
-        let margin = Table.ballRadius + 1
-        var placed: [Vec2] = []
-        for id in state.ballsOnTable.sorted() {
-            for _ in 0..<400 {
-                let point = Vec2(margin + random.unit() * (Table.length - 2 * margin),
-                                 margin + random.unit() * (Table.width - 2 * margin))
-                if placed.contains(where: { $0.distance(to: point) < Table.ballDiameter + 2 }) { continue }
-                placed.append(point)
-                state.ballPositions[id] = point
-                break
+    /// The bounded generator. The limits are parameters so tests can exercise the failure path; the
+    /// public entry point always uses the production bounds above.
+    static func randomLayout(reds: Int, using random: inout SeededRandom,
+                             layoutAttempts: Int,
+                             positionsPerBall: Int) throws -> GameState {
+        let count = max(0, min(15, reds))
+        var failedBall = BallID.firstRed
+        for _ in 0..<max(0, layoutAttempts) {
+            var state = SnookerGame(playerNames: ["A", "B"], reds: count).state
+
+            // Every ball somewhere of its own: a ball's centre has to be on the cloth (a radius inside
+            // the cushion line) and a diameter clear of every other ball. If a ball runs out of places,
+            // the **whole layout** is discarded: leaving one at its racked coordinate could overlap a
+            // ball already placed and would break the generator's contract.
+            let margin = Table.ballRadius + 1
+            var placed: [Vec2] = []
+            var everyBallPlaced = true
+            for id in state.ballsOnTable.sorted() {
+                var placedThisBall = false
+                for _ in 0..<max(0, positionsPerBall) {
+                    let point = Vec2(margin + random.unit() * (Table.length - 2 * margin),
+                                     margin + random.unit() * (Table.width - 2 * margin))
+                    if placed.contains(where: { $0.distance(to: point) < Table.ballDiameter + 2 }) {
+                        continue
+                    }
+                    placed.append(point)
+                    state.ballPositions[id] = point
+                    placedThisBall = true
+                    break
+                }
+                if !placedThisBall {
+                    failedBall = id
+                    everyBallPlaced = false
+                    break
+                }
             }
-        }
+            guard everyBallPlaced else { continue }
 
-        let redsOnTheTable = state.ballsOnTable.filter { $0 >= BallID.firstRed && $0 <= BallID.lastRed }
-        state.redsRemaining = redsOnTheTable.count
-        state.currentPlayer = random.chance(0.5) ? 0 : 1
-        state.breakScore = 0
-        state.cueBallInHand = false
-        state.pending = nil
-        state.frameOver = false
-        state.winner = nil
-        state.nominatedColour = nil
-        state.freeBallNominee = nil
-        state.freeBallAvailable = false
-        state.missCount = 0
-        state.missWarning = false
-        state.commentary = []
-        state.scores = [0, 0]
+            let redsOnTheTable = state.ballsOnTable.filter {
+                $0 >= BallID.firstRed && $0 <= BallID.lastRed
+            }
+            state.redsRemaining = redsOnTheTable.count
+            state.currentPlayer = random.chance(0.5) ? 0 : 1
+            state.breakScore = 0
+            state.cueBallInHand = false
+            state.pending = nil
+            state.frameOver = false
+            state.winner = nil
+            state.nominatedColour = nil
+            state.freeBallNominee = nil
+            state.freeBallAvailable = false
+            state.missCount = 0
+            state.missWarning = false
+            state.commentary = []
+            state.scores = [0, 0]
 
-        // What is on: mostly a Red while there are Reds, sometimes a colour of the striker's own choice,
-        // and the next colour in the sequence once the Reds are gone.
-        if !redsOnTheTable.isEmpty && random.chance(0.75) {
-            state.ballOn = .red
-        } else if redsOnTheTable.isEmpty || random.chance(0.4) {
-            state.ballOn = .colourOfSequence(nextColour(in: state) ?? .black)
-        } else {
-            state.ballOn = .anyColour
+            // What is on: mostly a Red while there are Reds, otherwise a colour of the striker's own
+            // choice. The colours sequence belongs only to the phase after the last Red has gone.
+            if !redsOnTheTable.isEmpty {
+                if random.chance(0.75) {
+                    state.ballOn = .red
+                } else {
+                    state.ballOn = .anyColour
+                    state.pending = .nominateColour(
+                        options: BallColor.coloursInAscendingOrder.filter { colourIDOnTable($0, in: state) })
+                }
+            } else {
+                state.ballOn = .colourOfSequence(nextColour(in: state) ?? .black)
+            }
+            return state
         }
-        return state
+        throw GenerationError(ballID: failedBall, redCount: count,
+                              layoutsAttempted: max(0, layoutAttempts))
+    }
+
+    private static func colourIDOnTable(_ colour: BallColor, in state: GameState) -> Bool {
+        guard let id = BallID.colourID(colour) else { return false }
+        return state.ballsOnTable.contains(id)
     }
 
     /// The next colour in the sequence that is still on the table.

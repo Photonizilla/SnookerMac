@@ -328,6 +328,12 @@ public final class ComputerPlayer {
     /// geometry that feeds it. Nil for a search decision and for `.wait`.
     public private(set) var lastDecisionSeconds: Double?
     public private(set) var lastDecisionWasNeural = false
+    /// Why a learned action selector could not produce a decision, when it returned `.wait` because
+    /// of a model failure rather than because the rules gave the player nothing to do.
+    public private(set) var lastDecisionFailure: String?
+    /// True when `.wait` means the active search/decision path could not produce an action, as distinct
+    /// from `.wait` because a stroke is already running or it is not this player's turn.
+    public private(set) var lastDecisionNoAction = false
     /// What that decision was, as the planner saw it — a pot, a safety or an escape. Kept so that a
     /// caller can ask what kind of shot the player is playing, and measure fouls by kind.
     public private(set) var lastIntent: ShotIntent?
@@ -370,6 +376,71 @@ public final class ComputerPlayer {
         tuneAgainstTheLine = difficulty == .hard || difficulty == .exact
     }
 
+    /// A request-local copy for background thinking. The live player can then be reset or replaced
+    /// without a data race, and a completed copy can be adopted only if its request is still current.
+    public func copyForDecision() -> ComputerPlayer {
+        let copy = ComputerPlayer(playerIndex: playerIndex, difficulty: difficulty)
+        copy.settings = settings
+        copy.spinVariants = spinVariants
+        copy.powerRefinements = powerRefinements
+        copy.sideSpins = sideSpins
+        copy.elevations = elevations
+        copy.rolloutBudget = rolloutBudget
+        copy.depth = depth
+        copy.beam = beam
+        copy.tuneAgainstTheLine = tuneAgainstTheLine
+        copy.aimAdjustments = aimAdjustments
+        copy.policy = policy
+        copy.decideEverything = decideEverything
+        copy.shotPolicy = shotPolicy
+        copy.shotTargetPolicy = shotTargetPolicy
+        copy.shooterPolicy = shooterPolicy
+        copy.timeBudget = timeBudget
+        copy.decideTheDraw = decideTheDraw
+        copy.exploration = exploration
+        copy.randomUnit = randomUnit
+        copy.aimError = aimError
+        copy.aimErrorSource = aimErrorSource
+        copy.valueOfPosition = valueOfPosition
+        copy.lastPosition = lastPosition
+        copy.decisionsInOnePosition = decisionsInOnePosition
+        copy.decisionHistory = decisionHistory
+        return copy
+    }
+
+    /// Brings the visible decision metadata and temporal history back from an accepted worker copy.
+    public func adoptDecisionState(from worker: ComputerPlayer) {
+        lastPlan = worker.lastPlan
+        lastDecisionSeconds = worker.lastDecisionSeconds
+        lastDecisionWasNeural = worker.lastDecisionWasNeural
+        lastDecisionFailure = worker.lastDecisionFailure
+        lastDecisionNoAction = worker.lastDecisionNoAction
+        lastIntent = worker.lastIntent
+        lastPosition = worker.lastPosition
+        decisionsInOnePosition = worker.decisionsInOnePosition
+        decisionHistory = worker.decisionHistory
+        rolloutsLastDecision = worker.rolloutsLastDecision
+    }
+
+    /// Whether a learned policy is currently allowed to bypass the rule-based search.
+    public var usesLearnedPolicies: Bool {
+        policy != nil || decideEverything != nil || shotPolicy != nil
+            || shotTargetPolicy != nil || shooterPolicy != nil
+    }
+
+    /// Removes every learned action selector after an invalid action. The rule-based search remains
+    /// installed and can answer the next request safely.
+    @discardableResult
+    public func disableLearnedPolicies() -> Bool {
+        guard usesLearnedPolicies else { return false }
+        policy = nil
+        decideEverything = nil
+        shotPolicy = nil
+        shotTargetPolicy = nil
+        shooterPolicy = nil
+        return true
+    }
+
     // MARK: - What to do next
 
     public func nextAction(for driver: FrameDriver) -> Action {
@@ -397,6 +468,8 @@ public final class ComputerPlayer {
         let state = driver.game.state
         lastDecisionSeconds = nil
         lastDecisionWasNeural = false
+        lastDecisionFailure = nil
+        lastDecisionNoAction = false
         guard !state.frameOver, state.currentPlayer == playerIndex else { return .wait }
         // A stroke being played is not a decision: the cue is moving and the balls are running. Without
         // this, a pure network could be asked mid-charge and answer "shoot" again, and the charge would
@@ -444,6 +517,8 @@ public final class ComputerPlayer {
                 lastDecisionWasNeural = true
                 return action
             }
+            lastDecisionFailure = "the learned decision model returned no valid action"
+            lastPlan = "Learned decision unavailable — \(lastDecisionFailure ?? "no action")."
             return .wait
         }
         // Model chooses the candidate and cue-ball target; the learned Shooter produces the stroke.
@@ -492,16 +567,22 @@ public final class ComputerPlayer {
         if let pending = state.pending {
             switch pending {
             case .nominateColour(let options):
-                guard let colour = bestColour(among: options, in: driver) else { return .wait }
+                guard let colour = bestColour(among: options, in: driver) else {
+                    return waitingWithNoAction()
+                }
                 return .nominateColour(colour)
 
             case .placeCueBallInD, .placeCueBallAnywhere:
-                guard let point = bestCueBallPlacement(for: driver) else { return .wait }
+                guard let point = bestCueBallPlacement(for: driver) else {
+                    return waitingWithNoAction()
+                }
                 lastPlan = "place the cue ball at \(Int(point.x)), \(Int(point.y))"
                 return .placeCueBall(point)
 
             case .nominateFreeBall(let options):
-                return freeBallAction(among: options, in: driver)
+                let action = freeBallAction(among: options, in: driver)
+                if case .wait = action { lastDecisionNoAction = true }
+                return action
 
             case .afterFoul(let decision):
                 return afterAFoul(driver) { decision.canRequestOriginalPosition }
@@ -532,6 +613,11 @@ public final class ComputerPlayer {
             // one, so what is played is a shot it has taken into account and not a shot it never saw.
             return .shoot(theShotAsItWillBePlayed(choice.shot))
         }
+        return waitingWithNoAction()
+    }
+
+    private func waitingWithNoAction() -> Action {
+        lastDecisionNoAction = true
         return .wait
     }
 
@@ -724,8 +810,8 @@ public final class ComputerPlayer {
     /// opponent's, and the line is worth less by what they can do with it. It is a **beam** search rather
     /// than a tree, because three plies of the whole candidate list is the product of the counts at each
     /// of them, which is more shots than there is time to play in a game.
-    private func search(from driver: FrameDriver, depth: Int, deadline: Date,
-                        budget: inout Int) -> (choice: Choice?, value: Double, runnerUps: [Choice]?) {
+    func search(from driver: FrameDriver, depth: Int, deadline: Date,
+                budget: inout Int) -> (choice: Choice?, value: Double, runnerUps: [Choice]?) {
         let state = driver.game.state
         guard !state.frameOver, state.currentPlayer == playerIndex else {
             return (nil, -leafValue(of: state), nil)
@@ -792,7 +878,7 @@ public final class ComputerPlayer {
                 }
             }
         }
-        return (best.choice, best.choice.value, tuned.map(\.choice))
+        return (best.choice, best.value, tuned.map(\.choice))
     }
 
     /// The shots the geometry offers from where the frame is: the pots that are on and the safeties off

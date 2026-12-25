@@ -306,6 +306,43 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(game.state.redsRemaining, 14)
     }
 
+    /// The best scoring visit is kept for each player through turn changes, but belongs to this frame
+    /// only: both a new frame and a re-rack start the statistic afresh.
+    func testHighestBreakTracksTheBestVisitAndResetsWithTheFrame() {
+        let game = newGame()
+        func play(_ id: Int, potted: Bool, nominating colour: BallColor? = nil) {
+            if let colour { XCTAssertTrue(game.nominateColour(colour)) }
+            var report = StrokeReport()
+            report.firstContacts = [id]
+            if potted { report.potted = [id] }
+            _ = game.applyStroke(report, cueBallPosition: Vec2(900, 889))
+        }
+
+        play(BallID.firstRed, potted: true)
+        play(BallID.black, potted: true, nominating: .black)
+        XCTAssertEqual(game.state.players.map(\.highestBreak), [8, 0])
+
+        play(BallID.firstRed + 1, potted: false)
+        XCTAssertEqual(game.state.currentPlayer, 1)
+        XCTAssertEqual(game.state.players.map(\.highestBreak), [8, 0],
+                       "ending a break does not discard its total")
+        play(BallID.firstRed + 1, potted: true)
+        play(BallID.yellow, potted: false, nominating: .yellow)
+        XCTAssertEqual(game.state.players.map(\.highestBreak), [8, 1])
+
+        play(BallID.firstRed + 2, potted: true)
+        XCTAssertEqual(game.state.players.map(\.highestBreak), [8, 1],
+                       "a shorter later visit does not replace the best break")
+
+        game.beginFrame(startingPlayer: 1)
+        XCTAssertEqual(game.state.players.map(\.highestBreak), [0, 0])
+        XCTAssertTrue(game.placeCueBall(at: Vec2(600, 889)))
+        play(BallID.firstRed, potted: true)
+        XCTAssertEqual(game.state.players.map(\.highestBreak), [0, 1])
+        game.reRack()
+        XCTAssertEqual(game.state.players.map(\.highestBreak), [0, 0])
+    }
+
     func testTwoRedsPottedInOneStrokeBothScore() {
         let game = newGame()
         var report = StrokeReport()
@@ -648,6 +685,7 @@ final class RulesTests: XCTestCase {
             state.redsRemaining = 0
             state.ballOn = .colourOfSequence(.blue)
             state.ballsOnTable = [BallID.cue, BallID.blue, BallID.pink]
+            state.freeBallAvailable = true
         }
         game.nominateFreeBall(.blue)               // the ball on itself
         XCTAssertNil(game.state.freeBallNominee, "the ball on cannot be its own free ball")
@@ -655,6 +693,172 @@ final class RulesTests: XCTestCase {
         XCTAssertNil(game.state.freeBallNominee, "nor can a ball that is off it")
         game.nominateFreeBall(.pink)               // a colour on the table, not the ball on: fine
         XCTAssertEqual(game.state.freeBallNominee, .pink)
+    }
+
+    /// Rule 12(b)(i): the nominated free ball must be hit first. The actual ball on is permitted only
+    /// at the same instant as that free ball, never by itself.
+    func testTheRealBallOnAloneDoesNotSatisfyAFreeBall() {
+        func freeBallGame() -> SnookerGame {
+            let game = newGame(reds: 0)
+            game.withState { state in
+                state.ballsOnTable = [BallID.cue, BallID.blue, BallID.pink, BallID.yellow]
+                state.ballOn = .colourOfSequence(.blue)
+                state.freeBallNominee = .pink
+            }
+            return game
+        }
+
+        let alone = freeBallGame()
+        XCTAssertEqual(alone.legalFirstContacts(), [BallID.pink],
+                       "aiming for the real ball on does not replace the nominated free ball")
+        var report = StrokeReport()
+        report.firstContacts = [BallID.blue]
+        let result = alone.applyStroke(report, cueBallPosition: Vec2(600, 889))
+        XCTAssertEqual(result.foul?.reason, "cue ball did not hit the nominated free ball first")
+        XCTAssertEqual(result.foul?.penalty, 5, "Blue is the actual ball on and the ball concerned")
+        XCTAssertTrue(result.missCalled, "the real ball on alone is not a permitted free-ball contact")
+
+        let simultaneous = freeBallGame()
+        report = StrokeReport()
+        report.firstContacts = [BallID.blue, BallID.pink]
+        let allowed = simultaneous.applyStroke(report, cueBallPosition: Vec2(600, 889))
+        XCTAssertNil(allowed.foul, "the free ball with the actual ball on simultaneously is legal")
+        XCTAssertEqual(simultaneous.state.currentPlayer, 1)
+
+        let unrelated = freeBallGame()
+        report = StrokeReport()
+        report.firstContacts = [BallID.pink, BallID.yellow]
+        let simultaneousFoul = unrelated.applyStroke(report, cueBallPosition: Vec2(600, 889))
+        XCTAssertNotNil(simultaneousFoul.foul,
+                        "a free ball and an unrelated colour cannot be struck simultaneously")
+        XCTAssertEqual(simultaneousFoul.foul?.penalty, 5,
+                       "the Pink free ball takes Blue's value; Yellow is the unrelated ball concerned")
+        XCTAssertTrue(simultaneousFoul.missCalled,
+                      "nominee plus an unrelated ball is not a permitted first-contact combination")
+    }
+
+    /// Rule 12(a)(ii) gives the nominated free ball the value of the actual ball on. Rule 11(b)(iv)
+    /// then takes the highest of the ball on and every ball concerned, with the four-point minimum.
+    func testFreeBallWrongFirstPenaltyUsesTheRepresentedAndContactedValues() {
+        let game = newGame(reds: 2)
+        game.withState { state in
+            state.ballsOnTable = [BallID.cue, BallID.firstRed, BallID.yellow, BallID.pink, BallID.black]
+            state.ballOn = .red
+            state.freeBallNominee = .black
+        }
+        var report = StrokeReport()
+        report.firstContacts = [BallID.yellow]
+        let low = game.applyStroke(report, cueBallPosition: Vec2(600, 889))
+        XCTAssertEqual(low.foul?.penalty, 4,
+                       "a Black free ball representing a Red is worth one; Yellow only reaches the minimum")
+        XCTAssertTrue(low.missCalled)
+
+        let simultaneous = newGame(reds: 2)
+        simultaneous.withState { state in
+            state.ballsOnTable = [BallID.cue, BallID.firstRed, BallID.yellow, BallID.pink]
+            state.ballOn = .red
+            state.freeBallNominee = .pink
+        }
+        report = StrokeReport()
+        report.firstContacts = [BallID.pink, BallID.yellow]
+        let simultaneousResult = simultaneous.applyStroke(report, cueBallPosition: Vec2(600, 889))
+        XCTAssertEqual(simultaneousResult.foul?.penalty, 4)
+        XCTAssertTrue(simultaneousResult.missCalled)
+
+        let pinkGame = newGame(reds: 2)
+        pinkGame.withState { state in
+            state.ballsOnTable = [BallID.cue, BallID.firstRed, BallID.yellow, BallID.pink, BallID.black]
+            state.ballOn = .red
+            state.freeBallNominee = .pink
+        }
+        report = StrokeReport()
+        report.firstContacts = [BallID.black]
+        let high = pinkGame.applyStroke(report, cueBallPosition: Vec2(600, 889))
+        XCTAssertEqual(high.foul?.penalty, 7,
+                       "Black is the ball concerned and is worth more than the Pink free ball represents")
+        XCTAssertTrue(high.missCalled)
+    }
+
+    /// Rule 12(a)(ii) does not stop at first-contact fouls: whenever the nominee is the ball
+    /// concerned in a foul, its represented ball-on value is used.
+    func testFreeBallValueAppliesToPushForcedOffAndEquipmentFouls() {
+        func freeBallGame() -> SnookerGame {
+            let game = newGame(reds: 1)
+            game.withState { state in
+                state.ballsOnTable = [BallID.cue, BallID.firstRed, BallID.black]
+                state.ballOn = .red
+                state.freeBallNominee = .black
+                state.ballPositions[BallID.cue] = Vec2(1000, 889)
+                state.ballPositions[BallID.firstRed] = Vec2(2000, 889)
+                state.ballPositions[BallID.black] = Vec2(1000 + Table.ballDiameter, 889)
+            }
+            game.rememberLayout()
+            return game
+        }
+
+        let pushed = freeBallGame()
+        var report = StrokeReport()
+        report.movedBalls = [BallID.black]
+        let push = pushed.applyStroke(report, cueBallStart: Vec2(1000, 889),
+                                      cueBallEnd: Vec2(900, 889))
+        XCTAssertEqual(push.foul?.penalty, 4, "the Black free ball represents a Red")
+
+        let forced = freeBallGame()
+        report = StrokeReport()
+        report.firstContacts = [BallID.black]
+        report.ballsForcedOffTable = [BallID.black]
+        let forcedResult = forced.applyStroke(report, cueBallPosition: Vec2(900, 889))
+        XCTAssertEqual(forcedResult.foul?.penalty, 4)
+
+        let touched = freeBallGame()
+        report = StrokeReport()
+        report.firstContacts = [BallID.black]
+        report.ballsTheCueTouched = [BallID.black]
+        let equipment = touched.applyStroke(report, cueBallPosition: Vec2(900, 889))
+        XCTAssertEqual(equipment.foul?.penalty, 4)
+    }
+
+    /// A free ball is the ball that must be contacted first under Rule 12(b)(i). Touching an actual
+    /// ball on does not replace that requirement, and playing away to another actual ball on does not
+    /// turn the contact into a permitted free-ball first contact.
+    func testTouchingAnActualBallOnDoesNotBypassAFreeBallNomination() {
+        func game(touching touchingID: Int) -> SnookerGame {
+            let game = newGame(reds: 1)
+            game.withState { state in
+                state.ballsOnTable = [BallID.cue, BallID.firstRed, BallID.firstRed + 1, BallID.black]
+                state.redsRemaining = 2
+                state.ballOn = .red
+                state.freeBallNominee = .black
+                state.ballPositions[BallID.cue] = Vec2(1000, 889)
+                state.ballPositions[BallID.firstRed] = Vec2(2000, 1700)
+                state.ballPositions[BallID.firstRed + 1] = Vec2(3000, 1700)
+                state.ballPositions[BallID.black] = Vec2(1500, 1500)
+                state.ballPositions[touchingID] = Vec2(1000 + Table.ballDiameter, 889)
+            }
+            game.rememberLayout()
+            return game
+        }
+
+        let awayFromRed = game(touching: BallID.firstRed)
+        let noContact = awayFromRed.applyStroke(StrokeReport(), cueBallStart: Vec2(1000, 889),
+                                                cueBallEnd: Vec2(900, 889))
+        XCTAssertNotNil(noContact.foul)
+        XCTAssertTrue(noContact.missCalled,
+                      "touching the real Red does not satisfy the nominated Black free ball")
+
+        let awayFromNominee = game(touching: BallID.black)
+        let legal = awayFromNominee.applyStroke(StrokeReport(), cueBallStart: Vec2(1000, 889),
+                                                cueBallEnd: Vec2(500, 889))
+        XCTAssertNil(legal.foul, "playing away from the touching nominated ball is a good stroke")
+
+        let redToRed = game(touching: BallID.firstRed)
+        var report = StrokeReport()
+        report.firstContacts = [BallID.firstRed + 1]
+        let wrong = redToRed.applyStroke(report, cueBallStart: Vec2(1000, 889),
+                                         cueBallEnd: Vec2(900, 889))
+        XCTAssertNotNil(wrong.foul,
+                        "contact with another actual Red cannot bypass Rule 12(b)(i)")
+        XCTAssertTrue(wrong.missCalled)
     }
 
     // MARK: Taking the answer back (the `U` key)
@@ -935,6 +1139,56 @@ final class RulesTests: XCTestCase {
         guard let foul = struckTwice.foul else { return XCTFail("expected a foul") }
         XCTAssertTrue(foul.reason.contains("struck the cue ball a second time"), foul.reason)
         XCTAssertEqual(foul.penalty, 4, "the ball on was a Red")
+    }
+
+    /// Every object ball touched by the cue contributes a foul under Rule 11(b)(vi); the highest penalty
+    /// under Rule 10(g) cannot depend on the order in which the physics reported those contacts.
+    func testEquipmentContactsUseEveryTouchedBallIndependentlyOfOrder() {
+        func equipmentGame(freeBall: BallColor? = nil) -> SnookerGame {
+            let game = newGame(reds: 1)
+            game.withState { state in
+                state.ballsOnTable = [BallID.cue, BallID.firstRed, BallID.yellow,
+                                      BallID.blue, BallID.black]
+                state.ballOn = .red
+                state.freeBallNominee = freeBall
+            }
+            return game
+        }
+
+        for order in [[BallID.yellow, BallID.black], [BallID.black, BallID.yellow]] {
+            let game = equipmentGame()
+            var report = StrokeReport()
+            report.firstContacts = [BallID.firstRed]
+            report.ballsTheCueTouched = order
+            let result = game.applyStroke(report, cueBallPosition: Vec2(900, 889))
+            XCTAssertEqual(result.foul?.penalty, 7, "the Black contact supplies seven points")
+        }
+
+        for order in [[BallID.blue, BallID.black], [BallID.black, BallID.blue]] {
+            let game = equipmentGame(freeBall: .black)
+            var report = StrokeReport()
+            report.firstContacts = [BallID.black]
+            report.ballsTheCueTouched = order
+            let result = game.applyStroke(report, cueBallPosition: Vec2(900, 889))
+            XCTAssertEqual(result.foul?.penalty, 5,
+                           "Blue is worth five; the Black free ball represents a Red")
+        }
+
+        let withDoubleHit = equipmentGame()
+        var report = StrokeReport()
+        report.firstContacts = [BallID.firstRed]
+        report.ballsTheCueTouched = [BallID.cue, BallID.black]
+        report.secondsUntilTheCueBallWasStruckAgain = 0.4
+        let result = withDoubleHit.applyStroke(report, cueBallPosition: Vec2(900, 889))
+        XCTAssertEqual(result.foul?.penalty, 7,
+                       "the cue-ball double hit is retained alongside the higher ball-contact foul")
+        let combined = result.foul?.reason ?? ""
+        XCTAssertTrue(combined.contains("the cue touched a ball in play"), combined)
+        XCTAssertTrue(combined.contains("struck the cue ball a second time (400 ms after the first contact)"),
+                      "the timed double-hit reason survives under the higher penalty")
+        XCTAssertTrue(withDoubleHit.state.commentary.contains {
+            $0.contains("400 ms after the first contact")
+        }, "the referee commentary preserves the timed double-hit call")
     }
 
     // MARK: What the non-offender may do (Rules 10(f), 10(h), 10(i), 12(f), 13 and 14(b))
@@ -1370,6 +1624,29 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(game.state.scores, [0, 0], "no foul at the end of the frame")
         XCTAssertNil(game.state.pending)
         XCTAssertEqual(game.state.ballOn, .colourOfSequence(.pink))
+    }
+
+    /// Rule 10(g) takes the highest penalty when one stroke commits several fouls. The order of the
+    /// checks must not let an earlier four-point foul hide a later seven-point one.
+    func testMultipleFoulsInOneStrokeTakeTheHighestPenalty() {
+        let cueBallAndBlack = newGame(reds: 2)
+        var first = StrokeReport()
+        first.firstContacts = [BallID.firstRed]
+        first.potted = [BallID.cue, BallID.black]
+        first.cueBallPotted = true
+        let firstResult = cueBallAndBlack.applyStroke(first, cueBallPosition: Vec2(800, 889))
+        XCTAssertEqual(firstResult.foul?.penalty, 7,
+                       "potting the Black while not on is worth more than cue ball in off")
+        XCTAssertEqual(cueBallAndBlack.state.scores[1], 7)
+
+        let wrongBallAndBlack = newGame(reds: 2)
+        var second = StrokeReport()
+        second.firstContacts = [BallID.yellow]
+        second.potted = [BallID.black]
+        let secondResult = wrongBallAndBlack.applyStroke(second, cueBallPosition: Vec2(800, 889))
+        XCTAssertEqual(secondResult.foul?.penalty, 7,
+                       "potting the Black while not on is worth more than a four-point wrong first hit")
+        XCTAssertEqual(wrongBallAndBlack.state.scores[1], 7)
     }
 
     /// A colour that is not on the table cannot be the ball on, so nominating one is not accepted:

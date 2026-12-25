@@ -197,18 +197,19 @@ public final class SnookerGame {
 
     /// Balls the cue ball may strike first for the current ball on (Section 3 Rule 3(g)-(h)).
     public func legalFirstContacts() -> Set<Int> {
+        // The nominated free ball is the only ball an aim may strike on its own. Hitting the real ball
+        // on simultaneously is an exception checked by the rules when the stroke is adjudicated; it is
+        // not permission to aim at the real ball on and ignore the nomination.
+        if let nominee = state.freeBallNominee, let id = BallID.colourID(nominee) {
+            return [id]
+        }
+        return actualBallsOn()
+    }
+
+    /// The real ball or balls on, ignoring a nominated free ball.
+    private func actualBallsOn() -> Set<Int> {
         var targets = Set<Int>()
         let ballsOnTable = state.ballsOnTable
-
-        if let nominee = state.freeBallNominee, let id = BallID.colourID(nominee) {
-            targets.insert(id)
-            // A ball on hit simultaneously with the free ball is also legal (Rule 12(b)(i)).
-            if case .colourOfSequence(let c) = state.ballOn, let id = BallID.colourID(c) {
-                targets.insert(id)
-            }
-            return targets
-        }
-
         switch state.ballOn {
         case .red:
             for id in BallID.firstRed...BallID.lastRed where ballsOnTable.contains(id) {
@@ -226,6 +227,24 @@ public final class SnookerGame {
             if let id = BallID.colourID(colour), ballsOnTable.contains(id) { targets.insert(id) }
         }
         return targets
+    }
+
+    /// Rule 12(b)(i): the free ball must be hit first, or at the same instant as one actual ball on.
+    /// Any other simultaneous contact is a separate simultaneous-contact foul.
+    private func freeBallFirstContactIsLegal(_ contacts: Set<Int>) -> Bool {
+        guard let nominee = state.freeBallNominee, let nomineeID = BallID.colourID(nominee),
+              contacts.contains(nomineeID) else { return false }
+        let others = contacts.subtracting([nomineeID])
+        return others.count <= 1 && others.isSubset(of: actualBallsOn())
+    }
+
+    /// The value a ball has as a ball concerned in a foul. Rule 12(a)(ii) gives the nominated free
+    /// ball the value of the actual ball on, regardless of the colour it wears.
+    private func valueAsContacted(_ id: Int) -> Int {
+        if let nominee = state.freeBallNominee, id == BallID.colourID(nominee) {
+            return ballOnValue()
+        }
+        return BallID.colour(of: id)?.value ?? 0
     }
 
     public func ballOnValue() -> Int {
@@ -534,36 +553,49 @@ public final class SnookerGame {
     /// played. `announced` is for the nomination the **aim** makes on the striker's behalf: it is not
     /// something they have said out loud, and a cue swung about the table would otherwise put a line in the
     /// log for every colour it crossed. The ball on the screen says what the nomination is either way.
-    public func nominateColour(_ colour: BallColor, announced: Bool = true) {
+    @discardableResult
+    public func nominateColour(_ colour: BallColor, announced: Bool = true) -> Bool {
         // A colour that is not on the table cannot be the ball on.
-        guard colourIDOnTable(colour) else { return }
+        guard case .anyColour = state.ballOn, colourIDOnTable(colour) else { return false }
         state.nominatedColour = colour
         state.ballOn = .anyColour
         state.pending = nil
         if announced {
             state.commentary.append("\(state.currentPlayerName) nominates \(colour.rawValue).")
         }
+        return true
     }
 
-    public func nominateFreeBall(_ colour: BallColor) {
+    @discardableResult
+    public func nominateFreeBall(_ colour: BallColor) -> Bool {
         // Rule 12(a)(i): a free ball may be any ball **as** the ball on, so it has to be a colour still
         // on the table and it can never be the ball on itself. Without this the game would take a
         // nomination the referee would refuse — the ball on named as its own free ball, say — and spot
         // a ball that was potted in the ordinary way.
-        guard availableFreeBallOptions().contains(colour) else { return }
+        let isOffered: Bool
+        if case .nominateFreeBall? = state.pending {
+            isOffered = true
+        } else {
+            isOffered = state.freeBallAvailable
+        }
+        guard isOffered, availableFreeBallOptions().contains(colour) else { return false }
         state.freeBallNominee = colour
         state.freeBallAvailable = false
         state.pending = state.cueBallInHand ? .placeCueBallInD : nil
         state.commentary.append("Free ball: \(colour.rawValue) nominated as the ball on.")
+        return true
     }
 
-    public func declineFreeBall() {
+    @discardableResult
+    public func declineFreeBall() -> Bool {
         // A free ball is an offer and not an obligation (Rule 12(a)): the striker may play the ball on
         // itself, and is then held to hitting it first like any other stroke.
+        guard case .nominateFreeBall? = state.pending else { return false }
         state.freeBallNominee = nil
         state.freeBallAvailable = false
         state.pending = state.cueBallInHand ? .placeCueBallInD : nil
         state.commentary.append("No free ball: the ball on is played as it stands.")
+        return true
     }
 
     /// Takes the cue ball back in hand.
@@ -647,24 +679,24 @@ public final class SnookerGame {
     }
 
     /// The non-offender elects to play from where the balls lie.
-    public func acceptPositionLeft() {
+    @discardableResult
+    public func acceptPositionLeft() -> Bool {
+        guard let pending = state.pending, pending.isWhatHappensNext else { return false }
         // "Play from here" is an answer that can be **taken back** until the next stroke is played: the
         // question and everything the position was when it was asked are kept, so that
         // `chooseSomethingElse()` can put them both back. See the `U` key.
-        if let question = state.pending, question.isWhatHappensNext {
-            theQuestionJustAnswered = TheQuestion(
-                question: question,
-                ballPositions: state.ballPositions,
-                ballsOnTable: state.ballsOnTable,
-                cueBallInHand: state.cueBallInHand,
-                ballOn: state.ballOn,
-                nominatedColour: state.nominatedColour,
-                freeBallNominee: state.freeBallNominee,
-                freeBallAvailable: state.freeBallAvailable,
-                missCount: state.missCount,
-                missWarning: state.missWarning
-            )
-        }
+        theQuestionJustAnswered = TheQuestion(
+            question: pending,
+            ballPositions: state.ballPositions,
+            ballsOnTable: state.ballsOnTable,
+            cueBallInHand: state.cueBallInHand,
+            ballOn: state.ballOn,
+            nominatedColour: state.nominatedColour,
+            freeBallNominee: state.freeBallNominee,
+            freeBallAvailable: state.freeBallAvailable,
+            missCount: state.missCount,
+            missWarning: state.missWarning
+        )
         state.pending = nil
         // Rule 14(d)(iii): playing from the position left ends a Foul and a Miss sequence.
         state.missCount = 0
@@ -678,6 +710,7 @@ public final class SnookerGame {
         } else {
             state.freeBallAvailable = false
         }
+        return true
     }
 
     /// The foul (or miss) question the non-offender has just answered by playing from where the balls
@@ -706,8 +739,9 @@ public final class SnookerGame {
     /// it was when the question was asked — the balls as they lay, whose turn it is, what is on, whether
     /// the cue ball is in hand, and any free ball on offer. The **penalty stands**: it was the offender's,
     /// and taking an answer back is not the non-offender's to give away.
-    public func chooseSomethingElse() {
-        guard let takenBack = theQuestionJustAnswered else { return }
+    @discardableResult
+    public func chooseSomethingElse() -> Bool {
+        guard let takenBack = theQuestionJustAnswered else { return false }
         theQuestionJustAnswered = nil
         state.ballPositions = takenBack.ballPositions
         state.ballsOnTable = takenBack.ballsOnTable
@@ -720,6 +754,7 @@ public final class SnookerGame {
         state.missWarning = takenBack.missWarning
         state.pending = takenBack.question
         state.commentary.append("Playing from here is taken back: what happens next is still to be settled.")
+        return true
     }
 
     /// Offers the free ball after the cue ball has been put down, if one is still there to offer and the
@@ -742,7 +777,9 @@ public final class SnookerGame {
     /// a Red when they play from here. Only the Foul and a Miss replacement (Rule 14(b),
     /// `requestOriginalPosition()`) restores the ball on the offender had, because there the balls
     /// themselves go back and Rule 14(b)(i)-(iii) sets the ball on from the position.
-    public func askOffenderToPlayAgain() {
+    @discardableResult
+    public func askOffenderToPlayAgain() -> Bool {
+        guard let pending = state.pending, pending.isWhatHappensNext else { return false }
         state.pending = nil
         // The question is answered and done with: there is nothing to take back.
         theQuestionJustAnswered = nil
@@ -763,6 +800,7 @@ public final class SnookerGame {
             state.pending = .placeCueBallInD
         }
         state.commentary.append("\(state.currentPlayerName) asked the offender to play from here.")
+        return true
     }
 
     /// The non-offender asks for the balls to be put back and the offender to play again from the
@@ -771,8 +809,9 @@ public final class SnookerGame {
     /// The penalty already awarded stands, the ball on goes back to whatever it was, and the free
     /// ball option is void (Rule 12(f)). A Foul and a Miss sequence carries on from here, so a
     /// further failure from the same position is a second failure (Rule 14(d)).
-    public func requestOriginalPosition() {
-        guard let layout = layoutBeforeStroke else { return }
+    @discardableResult
+    public func requestOriginalPosition() -> Bool {
+        guard let layout = layoutBeforeStroke else { return false }
         let unansweredAllows = {
             switch state.pending {
             case .afterFoul(let decision): return decision.canRequestOriginalPosition
@@ -787,7 +826,7 @@ public final class SnookerGame {
             default: return false
             }
         }()
-        guard unansweredAllows || takenBackAllows else { return }
+        guard unansweredAllows || takenBackAllows else { return false }
         // The question is answered and done with: there is nothing to take back.
         theQuestionJustAnswered = nil
         state.ballPositions = layout.ballPositions
@@ -811,6 +850,7 @@ public final class SnookerGame {
             state.pending = .placeCueBallInD
         }
         state.commentary.append("The balls have been replaced; \(state.currentPlayerName) plays again from the original position.")
+        return true
     }
 
     public func availableFreeBallOptions() -> [BallColor] {
@@ -868,108 +908,100 @@ public final class SnookerGame {
         } else if !touching.isDisjoint(with: ballsOn) {
             playedAwayFromATouchingBallOn = true
         } else {
-            playedAwayFromATouchingBallOn = !touching.isDisjoint(with: couldBeOn)
+            // During a free ball, touching an actual ball on does not replace the nomination: only
+            // touching the nominated free ball itself (the legal-first-contact set) earns the
+            // Rule 8(c) exemption. For an ordinary stroke, any ball that could be on still qualifies.
+            let fallback = state.freeBallNominee == nil ? couldBeOn : ballsOn
+            playedAwayFromATouchingBallOn = !touching.isDisjoint(with: fallback)
                 && !report.firstContacts.isEmpty
-                && report.firstContacts.allSatisfy { couldBeOn.contains($0) }
+                && report.firstContacts.allSatisfy { fallback.contains($0) }
         }
 
-        // --- 1. Potted balls that were not on, and balls hit that were not on.
-        var foul: Foul?
+        // --- 1. Every foul in the stroke. Rule 10(g) takes the highest penalty; it does not stop at
+        // the first one encountered or depend on the order in which conditions are checked.
+        var fouls: [Foul] = []
+        func record(_ candidate: Foul) { fouls.append(candidate) }
 
         if report.cueBallPotted {
-            foul = Foul(reason: "cue ball pocketed", penalty: foulBase)
+            record(Foul(reason: "cue ball pocketed", penalty: foulBase))
         }
 
-        if foul == nil, let moved = touchedThatMoved.first {
+        if !touchedThatMoved.isEmpty {
             // Rule 8(b): the cue ball must be played away from a ball it is touching without moving it.
             // Moving it is a push stroke (Rule 11(b)(v)), worth the higher of the ball on and the ball
             // concerned.
-            let value = BallID.colour(of: moved)?.value ?? 0
-            foul = Foul(reason: "push stroke: the ball the cue ball was touching moved",
-                        penalty: max(foulBase, value))
+            let value = touchedThatMoved.map(valueAsContacted).max() ?? 0
+            record(Foul(reason: "push stroke: the ball the cue ball was touching moved",
+                        penalty: max(foulBase, value)))
         }
 
-        if foul == nil, report.firstContacts.isEmpty, !playedAwayFromATouchingBallOn {
+        if report.firstContacts.isEmpty, !playedAwayFromATouchingBallOn {
             // Rule 8(c): the contact with the touching ball was the ball on, so a stroke that then
             // runs into nothing is no foul — only a stroke that was never in contact with anything on
             // has failed to contact a ball on.
-            foul = Foul(reason: "cue ball failed to contact a ball on", penalty: foulBase,
-                        missedBallOn: true)
+            record(Foul(reason: "cue ball failed to contact a ball on", penalty: foulBase,
+                        missedBallOn: true))
         }
 
-        if foul == nil, let first = report.firstContacts.first {
-            let hitSimultaneous = report.firstContacts.count > 1
-            if hitSimultaneous {
-                let values = report.firstContacts.map { BallID.colour(of: $0)?.value ?? 0 }
+        if let first = report.firstContacts.first {
+            let firstSet = Set(report.firstContacts)
+            if report.firstContacts.count > 1 {
+                let values = report.firstContacts.map(valueAsContacted)
                 let allReds = report.firstContacts.allSatisfy { BallID.colour(of: $0) == .red }
-                let freeBallAndOn = state.freeBallNominee != nil && report.firstContacts.contains { ballsOn.contains($0) }
-                // Rule 6: two Reds may be struck simultaneously when Red is the ball on.
-                if !(allReds && state.ballOn == .red) && !freeBallAndOn {
-                    // Rule 11(c): value of the ball on or higher value of the two balls concerned.
-                    let penalty = max(foulBase, values.max() ?? 0)
-                    foul = Foul(reason: "cue ball struck two balls simultaneously", penalty: penalty)
+                let permitted = state.freeBallNominee != nil
+                    ? freeBallFirstContactIsLegal(firstSet)
+                    : (allReds && state.ballOn == .red)
+                // Rule 6 allows two Reds simultaneously when Red is on. Rule 12(b)(i) allows the
+                // nominated free ball simultaneously with one actual ball on. Every other simultaneous
+                // first contact is a foul under Rule 11(c).
+                if !permitted {
+                    record(Foul(reason: "cue ball struck two balls simultaneously",
+                                penalty: max(foulBase, values.max() ?? 0)))
                 }
             }
-            if foul == nil, !playedAwayFromATouchingBallOn, !ballsOn.contains(first) {
-                let hitValue = BallID.colour(of: first)?.value ?? 0
-                foul = Foul(reason: "cue ball first hit a ball not on", penalty: max(foulBase, hitValue))
+            if !playedAwayFromATouchingBallOn {
+                if let nominee = state.freeBallNominee, let nomineeID = BallID.colourID(nominee) {
+                    if !firstSet.contains(nomineeID) {
+                        let concerned = report.firstContacts.map(valueAsContacted).max() ?? 0
+                        record(Foul(reason: "cue ball did not hit the nominated free ball first",
+                                    penalty: max(foulBase, concerned)))
+                    }
+                } else if !actualBallsOn().contains(first) {
+                    let hitValue = BallID.colour(of: first)?.value ?? 0
+                    record(Foul(reason: "cue ball first hit a ball not on",
+                                penalty: max(foulBase, hitValue)))
+                }
             }
         }
 
         // Balls pocketed that are not on (Rule 11(b)(iii)).
-        if foul == nil {
-            for id in report.potted where !isBallOnForPotting(id) {
-                let value = BallID.colour(of: id)?.value ?? 0
-                foul = Foul(reason: "pocketed a ball not on", penalty: max(foulBase, value))
-                break
-            }
+        for id in report.potted where !isBallOnForPotting(id) {
+            let value = BallID.colour(of: id)?.value ?? 0
+            record(Foul(reason: "pocketed a ball not on", penalty: max(foulBase, value)))
         }
 
         // Rule 11(b)(x): causing a ball to be forced off the table — the value of the ball on or the
         // ball concerned, whichever is higher. Section 2 Rule 14 makes that a ball which comes to
-        // rest other than on the playing area or in a pocket. Rule 10(g) keeps the highest of the
-        // stroke's penalties when there is more than one foul.
+        // rest other than on the playing area or in a pocket.
         if !report.ballsForcedOffTable.isEmpty {
-            let concerned = report.ballsForcedOffTable.map { BallID.colour(of: $0)?.value ?? 0 }.max() ?? 0
-            let forcedOff = Foul(reason: "forced a ball off the table", penalty: max(foulBase, concerned))
-            if foul == nil || forcedOff.penalty > (foul?.penalty ?? 0) {
-                foul = forcedOff
-            }
+            let concerned = report.ballsForcedOffTable.map(valueAsContacted).max() ?? 0
+            record(Foul(reason: "forced a ball off the table", penalty: max(foulBase, concerned)))
         }
 
         // Rule 11(a)(x): playing a jump shot — the cue ball passing over any part of an object ball,
-        // which Rule 20 makes a jump shot unless it had already hit one. It is a foul worth the value
-        // of the ball on, and it is the *jump* that is the foul, not what the ball then hits: a ball
-        // scooped over an obstruction to reach a ball on is a foul, not a clever shot.
+        // which Rule 20 makes a jump shot unless it had already hit one.
         if !report.jumpedOver.isEmpty {
-            let jumped = Foul(reason: "playing a jump shot", penalty: foulBase)
-            if foul == nil || jumped.penalty > (foul?.penalty ?? 0) {
-                foul = jumped
-            }
-        }
-
-        // Free ball nominated but not hit first (Rule 12(b)(i)).
-        if foul == nil, let nominee = state.freeBallNominee,
-           let nomineeID = BallID.colourID(nominee),
-           let first = report.firstContacts.first {
-            let hitNominee = first == nomineeID
-            let hitOnSimultaneously = report.firstContacts.contains { ballsOn.contains($0) }
-            if !hitNominee && !hitOnSimultaneously {
-                foul = Foul(reason: "cue ball did not hit the nominated free ball first",
-                            penalty: max(foulBase, nominee.value))
-            }
+            record(Foul(reason: "playing a jump shot", penalty: foulBase))
         }
 
         // Rule 12(b)(ii), with Rule 11(a)(viii): a free ball is a ball on for the stroke, and it must
         // not be left doing the snookering — the striker cannot hide behind the ball they nominated.
-        // Having potted nothing and left the cue ball snookered by it is a foul worth the value of the
-        // ball on, except when the Pink and Black are the only object balls left on the table.
-        if foul == nil, let nominee = state.freeBallNominee,
+        if let nominee = state.freeBallNominee,
            report.potted.allSatisfy({ $0 == BallID.cue }),
            !onlyPinkAndBlackRemain(),
            effectiveSnookeringBall(cueBall: cueBallEnd, ballOn: state.ballOn) == BallID.colourID(nominee) {
-            foul = Foul(reason: "left the cue ball snookered by the nominated free ball",
-                        penalty: foulBase)
+            record(Foul(reason: "left the cue ball snookered by the nominated free ball",
+                        penalty: foulBase))
         }
 
         // --- 1d. The cue itself. Contacting a ball in play with the player's equipment is a foul
@@ -978,24 +1010,20 @@ public final class SnookerGame {
         // Rule 11(a)(ii). Whichever it is, it is worth the ball on or the ball concerned, whichever is
         // higher, and it stands with whatever else the stroke did: the higher penalty is the one
         // called, and the miss, if the stroke missed as well, comes with it.
-        if let touched = report.ballsTheCueTouched.first {
-            let struckTheCueBallAgain = touched == BallID.cue
-            let value = BallID.colour(of: touched)?.value ?? 0
+        let touchedObjects = Set(report.ballsTheCueTouched).subtracting([BallID.cue])
+        if !touchedObjects.isEmpty {
+            let values = touchedObjects.map(valueAsContacted)
+            record(Foul(reason: "the cue touched a ball in play",
+                        penalty: max(foulBase, values.max() ?? 0)))
+        }
+        if report.ballsTheCueTouched.contains(BallID.cue) {
             // A second strike of the cue ball is timed: the referee's call says how long after the
             // first contact it came, which is what tells the player whether the cue really went back
             // to it or was simply still against it as it left.
             let seconds = report.secondsUntilTheCueBallWasStruckAgain
             let secondStrike = seconds.map { "the cue struck the cue ball a second time (\(Int(($0 * 1000).rounded())) ms after the first contact)" }
                 ?? "the cue struck the cue ball a second time"
-            let cueFoul = Foul(reason: struckTheCueBallAgain ? secondStrike : "the cue touched a ball in play",
-                               penalty: struckTheCueBallAgain ? foulBase : max(foulBase, value),
-                               missedBallOn: foul?.missedBallOn ?? false)
-            if let existing = foul, existing.penalty > cueFoul.penalty {
-                foul = Foul(reason: existing.reason, penalty: existing.penalty,
-                            missedBallOn: existing.missedBallOn || cueFoul.missedBallOn)
-            } else {
-                foul = cueFoul
-            }
+            record(Foul(reason: secondStrike, penalty: foulBase))
         }
 
         // --- 2. Resolve the stroke.
@@ -1008,20 +1036,44 @@ public final class SnookerGame {
         // on, and the game asks them to. Striking without having declared one is a seven point foul
         // and, since the ball on was never chosen, a Foul and a Miss as well.
         if case .anyColour = state.ballOn, state.nominatedColour == nil {
-            let undeclared = Foul(reason: "no colour was nominated", penalty: 7, missedBallOn: true)
-            if let existing = foul, existing.penalty > undeclared.penalty {
-                foul = Foul(reason: existing.reason, penalty: existing.penalty, missedBallOn: true)
-            } else {
-                foul = undeclared
-            }
+            record(Foul(reason: "no colour was nominated", penalty: 7, missedBallOn: true))
         }
 
-        // Rule 14(c): a stroke that fails to first hit a ball on — hitting nothing at all, or
-        // hitting a ball that is not on — is a Foul and a Miss when there was a ball on to be hit.
-        // Marking it here is what gives the non-offender the three choices of Rule 14(b): hitting
-        // the wrong colour is as much a miss as hitting nothing.
-        if var call = foul, !playedAwayFromATouchingBallOn,
-           !report.firstContacts.contains(where: { ballsOn.contains($0) }) {
+        var primaryIndex: Int?
+        // Strictly higher penalties choose the primary call; on equal penalties the later check wins,
+        // so a direct equipment contact (the double hit) remains the primary call on a tie.
+        for index in fouls.indices
+        where fouls[index].penalty >= (primaryIndex.map { fouls[$0].penalty } ?? -1) {
+            primaryIndex = index
+        }
+        var foul: Foul?
+        if let primaryIndex {
+            var selected = fouls[primaryIndex]
+            // Rule 10(g) scores only the maximum penalty, but the referee call keeps every applicable
+            // reason. This preserves diagnostics such as a timed double hit when a higher-valued
+            // equipment contact supplies the penalty.
+            var reasons = [selected.reason]
+            for (index, candidate) in fouls.enumerated()
+            where index != primaryIndex && !reasons.contains(candidate.reason) {
+                reasons.append(candidate.reason)
+            }
+            selected.reason = reasons.joined(separator: "; ")
+            foul = selected
+        }
+
+        // Rule 14(c) and Section 2 Rule 21(b): a miss is a failure to hit a ball on as permitted —
+        // nothing, a wrong ball, or (with a free ball) anything other than the nominated ball alone
+        // or together with one actual ball on.
+        let madeAPermittedFirstContact: Bool
+        if playedAwayFromATouchingBallOn {
+            madeAPermittedFirstContact = true
+        } else if state.freeBallNominee != nil {
+            madeAPermittedFirstContact = freeBallFirstContactIsLegal(Set(report.firstContacts))
+        } else {
+            let on = actualBallsOn()
+            madeAPermittedFirstContact = report.firstContacts.contains(where: { on.contains($0) })
+        }
+        if var call = foul, !madeAPermittedFirstContact {
             call.missedBallOn = true
             foul = call
         }

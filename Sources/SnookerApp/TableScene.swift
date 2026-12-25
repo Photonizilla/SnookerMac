@@ -94,6 +94,30 @@ final class TableScene: SKScene {
     private var askedAbout: String?
     /// The answer, when it comes back from the thinking queue.
     private var answer: ComputerPlayer.Action?
+    /// Every decision is tied to the generation of the scene state that asked for it. Changing the game,
+    /// frame or opponent invalidates work that is still running, and its late answer is discarded.
+    private final class DecisionToken: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+
+        func cancel() {
+            lock.lock()
+            cancelled = true
+            lock.unlock()
+        }
+
+        var isCancelled: Bool {
+            lock.lock()
+            defer { lock.unlock() }
+            return cancelled
+        }
+    }
+
+    private var decisionGeneration: UInt64 = 0
+    private var answerGeneration: UInt64 = 0
+    private var answerWorker: ComputerPlayer?
+    private var pendingDecisionToken: DecisionToken?
+    private var rejectedComputerActions = 0
     /// A shot that has been lined up and is waiting its moment: the cue is seen to settle on the ball
     /// before the stroke is played, rather than the balls simply going.
     private var shotOwed: Shot?
@@ -257,6 +281,7 @@ final class TableScene: SKScene {
 
     /// A new frame is a new episode for the planner's fixed decision-history window.
     func startNewFrame() {
+        invalidatePendingDecisions()
         for computer in computers.values { computer.resetDecisionHistory() }
         controller.startTheNewFrame()
         wake()
@@ -264,6 +289,7 @@ final class TableScene: SKScene {
     }
 
     func reRackTheFrame() {
+        invalidatePendingDecisions()
         for computer in computers.values { computer.resetDecisionHistory() }
         controller.reRackTheFrame()
         wake()
@@ -313,16 +339,28 @@ final class TableScene: SKScene {
         } else {
             computers[player] = nil
         }
-        isThinking = false
-        askedAbout = nil
-        answer = nil
-        shotOwed = nil
+        invalidatePendingDecisions()
         wake()
         requestRefresh()
     }
 
     func setComputerDifficulty(_ difficulty: ComputerPlayer.Difficulty) {
+        invalidatePendingDecisions()
         for computer in computers.values { computer.difficulty = difficulty }
+    }
+
+    /// A queued search cannot be cancelled, so invalidating its generation makes its eventual answer
+    /// inert. Clearing the worker reference also releases any model state it copied.
+    private func invalidatePendingDecisions() {
+        pendingDecisionToken?.cancel()
+        pendingDecisionToken = nil
+        decisionGeneration &+= 1
+        isThinking = false
+        askedAbout = nil
+        answer = nil
+        answerWorker = nil
+        rejectedComputerActions = 0
+        shotOwed = nil
     }
 
     /// What the frame is, in a line: enough of it that a decision already asked about can be told from a
@@ -398,6 +436,11 @@ final class TableScene: SKScene {
             let bounds = plate.panel.path?.boundingBox ?? .zero
             return bounds.offsetBy(dx: plate.panel.position.x, dy: plate.panel.position.y)
         }
+    }
+
+    /// The current-frame highest-break labels and their window positions, for the offscreen probes.
+    var highestBreaksOnScreen: (labels: [String], frames: [CGRect]) {
+        (highestBreakLabels.map { $0.text ?? "" }, highestBreakLabels.map { $0.frame })
     }
 
     /// The status line as it stands on the screen, for the offscreen probe: the question the player is
@@ -501,6 +544,8 @@ final class TableScene: SKScene {
     private var scorePlates: [ScorePlate] = []
     /// The frame number, above the board: which frame of the match is being played.
     private var frameNumberLabel = SKLabelNode()
+    /// Each player's best break in this frame, directly below their own name plate.
+    private var highestBreakLabels: [SKLabelNode] = []
     /// The black rule round the score board and the black lines between its plates, drawn as one shape
     /// over the plates. See `boardRulesPath`.
     private let scoreBoardRules = SKShapeNode()
@@ -547,10 +592,10 @@ final class TableScene: SKScene {
     private var tableOrigin: CGPoint = .zero
     private let railMM: CGFloat = 78
     /// How much of the top of the window the HUD keeps for itself: the score board and its frame
-    /// number, and the four lines under it — the last of which, "Snookers required", is only there when
-    /// it applies, but the room is kept for it either way so that the table never has to move. The table
-    /// is drawn below this.
-    private let hudTop: CGFloat = 152
+    /// number, the two highest-break labels under its names, and the four lines under those — the last
+    /// of which, "Snookers required", is only there when it applies, but the room is kept for it either
+    /// way so that the table never has to move. The table is drawn below this.
+    private let hudTop: CGFloat = 166
     private let hudBottom: CGFloat = 118
     private let margin: CGFloat = 18
 
@@ -696,11 +741,13 @@ final class TableScene: SKScene {
         let aspect = (CGFloat(Table.length) + railMM * 2) / (CGFloat(Table.width) + railMM * 2)
         let width = min(max(size.width * 0.30, 220), 380)
         let height = width / aspect
-        // The plan drops clear of the score board, which reaches down the top of the window further
-        // than the frame number's own line used to.
-        return CGRect(x: size.width - width - margin, y: size.height - height - 64,
+        // The plan drops clear of the score board and the highest-break labels below its names.
+        return CGRect(x: size.width - width - margin, y: size.height - height - 94,
                       width: width, height: height)
     }
+
+    /// The panel behind the first-person table plan, for the HUD's offscreen placement checks.
+    var minimapPanelOnScreen: CGRect { minimapRect.insetBy(dx: -10, dy: -10) }
 
     private func layoutTable() {
         let area: CGRect
@@ -756,7 +803,7 @@ final class TableScene: SKScene {
         // In the first-person view the plan of the table sits over the 3D scene, so it needs a
         // panel behind it to stay readable.
         if viewMode == .firstPerson {
-            let panel = SKShapeNode(rect: minimapRect.insetBy(dx: -10, dy: -10), cornerRadius: 12)
+            let panel = SKShapeNode(rect: minimapPanelOnScreen, cornerRadius: 12)
             panel.fillColor = SKColor(white: 0.03, alpha: 0.66)
             panel.strokeColor = SKColor(white: 0.55, alpha: 0.30)
             panel.lineWidth = 1
@@ -1095,12 +1142,12 @@ final class TableScene: SKScene {
     /// See `layoutScoreBoard`.
     private static let roomForTheCornerLabels: CGFloat = 118
 
-    /// Builds the score board: six plates, and above them the frame number. Left to right they are the
-    /// first player's name, their score, the frames each of the two has won, then the second player's
-    /// score and name — the two boards mirrored about the middle, so each player's column reads from the
-    /// outside in. The plates lie edge to edge, one connected bar, and each of the two names sits
-    /// against its own end of it. The frames are set in bold, the same size as the scores: they are the
-    /// numbers a match is decided on.
+    /// Builds the score board: six plates, the frame number above them, and each player's highest break
+    /// below their name. Left to right the plates are the first player's name, their score, the frames
+    /// each of the two has won, then the second player's score and name — the two boards mirrored about
+    /// the middle, so each player's column reads from the outside in. The plates lie edge to edge, one
+    /// connected bar, and each of the two names sits against its own end of it. The frames are set in
+    /// bold, the same size as the scores: they are the numbers a match is decided on.
     private func buildScoreBoard() {
         scorePlates = []
         // (what it holds, font, size, text colour, plate colour), one entry per plate, left to right.
@@ -1146,20 +1193,33 @@ final class TableScene: SKScene {
         frameNumberLabel.horizontalAlignmentMode = .center
         frameNumberLabel.verticalAlignmentMode = .center
         hudLayer.addChild(frameNumberLabel)
+        highestBreakLabels = (0..<2).map { _ in
+            let label = SKLabelNode(fontNamed: "Helvetica Neue")
+            label.fontSize = 12
+            label.fontColor = SKColor(white: 0.85, alpha: 1)
+            label.verticalAlignmentMode = .center
+            hudLayer.addChild(label)
+            return label
+        }
     }
 
     /// Fills the board in with the scores as they stand and lays it across the top of the screen. A name
     /// plate is measured from the name on it — twice the room of a number, and eight tenths of that —
     /// and its name is set against its own end of the bar, left or right; the score and frames plates
-    /// are fixed widths, and the row is centred as a whole.
+    /// are fixed widths, and the row is centred as a whole. The player's highest break in this frame is
+    /// aligned with their name and drawn immediately below its plate.
     private func layoutScoreBoard() {
         guard scorePlates.count == 6 else { return }
         let names = controller.playerNames
         let scores = controller.scores
         let frames = controller.framesWon
+        let highestBreaks = controller.highestBreaks
         func nameOf(_ index: Int) -> String { index < names.count ? names[index] : "Player" }
         func scoreOf(_ index: Int) -> String { "\(index < scores.count ? scores[index] : 0)" }
         func framesOf(_ index: Int) -> String { "\(index < frames.count ? frames[index] : 0)" }
+        func highestBreakOf(_ index: Int) -> String {
+            "Highest break: \(index < highestBreaks.count ? highestBreaks[index] : 0)"
+        }
         let words = [nameOf(0), scoreOf(0), framesOf(0), framesOf(1), scoreOf(1), nameOf(1)]
 
         // The plates are laid edge to edge: one bar, not six chips with daylight between them.
@@ -1232,6 +1292,12 @@ final class TableScene: SKScene {
                 plate.marker.path = path
                 plate.marker.isHidden = !((index == 0 && controller.currentPlayer == 0)
                                           || (index == 5 && controller.currentPlayer == 1))
+                let player = index == 0 ? 0 : 1
+                let statistic = highestBreakLabels[player]
+                statistic.text = highestBreakOf(player)
+                statistic.horizontalAlignmentMode = index == 0 ? .left : .right
+                statistic.position = CGPoint(x: plate.panel.position.x + plate.label.position.x,
+                                             y: rowCentreY - height / 2 - 12)
             }
             x += width + gap
         }
@@ -1307,11 +1373,11 @@ final class TableScene: SKScene {
     private func layoutHUD() {
         let top = size.height - 34
         layoutScoreBoard()
-        // The log lines sit under the score board, which now takes the top of the screen.
-        breakLabel.position = CGPoint(x: margin, y: top - 46)
-        ballOnLabel.position = CGPoint(x: margin, y: top - 66)
-        remainingLabel.position = CGPoint(x: margin, y: top - 86)
-        snookersLabel.position = CGPoint(x: margin, y: top - 106)
+        // The left-hand lines sit below the score board and the highest-break labels under its names.
+        breakLabel.position = CGPoint(x: margin, y: top - 60)
+        ballOnLabel.position = CGPoint(x: margin, y: top - 80)
+        remainingLabel.position = CGPoint(x: margin, y: top - 100)
+        snookersLabel.position = CGPoint(x: margin, y: top - 120)
         statusLabel.position = CGPoint(x: margin, y: hudBottom - 30)
         callLabel.position = CGPoint(x: margin, y: hudBottom - 8)
         // The top line of the screen, clear of the score board's own ends: the help hint at the left of
@@ -1343,6 +1409,7 @@ final class TableScene: SKScene {
         parts.append(String(describing: controller.mode))
         parts.append(controller.scores.map(String.init).joined(separator: "-"))
         parts.append(controller.framesWon.map(String.init).joined(separator: "-"))
+        parts.append(controller.highestBreaks.map(String.init).joined(separator: "-"))
         parts.append(String(controller.frameNumber))
         parts.append(controller.currentPlayer.description)
         parts.append(controller.ballOnDescription)
@@ -1423,40 +1490,76 @@ final class TableScene: SKScene {
 
         if let answer {
             self.answer = nil
+            let worker = answerWorker
+            answerWorker = nil
+            guard answerGeneration == decisionGeneration else {
+                isThinking = false
+                return
+            }
             isThinking = false
-            doIt(answer, as: computer)
-            // A computer that has nothing to do in a position must not be asked about it again the moment
-            // the answer lands: the position has not changed, so neither would the answer, and the frame
-            // loop would ask a hundred times a second for ever.
-            if case .wait = answer { askedAbout = thePositionInShort } else { askedAbout = nil }
+            if let worker { computer.adoptDecisionState(from: worker) }
+            if case .wait = answer {
+                if let failure = worker?.lastDecisionFailure {
+                    recoverFromRejectedComputerAction(
+                        "Computer decision failed: \(failure)", as: computer)
+                } else if worker?.lastDecisionNoAction == true {
+                    // The rule-based fallback found no action in a position where it is meant to act.
+                    // Let it try again so its repeated-position counter can reach the re-rack exit.
+                    askedAbout = nil
+                } else {
+                    // A computer with nothing to do must not be asked a hundred times a second while
+                    // the position remains unchanged.
+                    askedAbout = thePositionInShort
+                }
+                wake()
+                requestRefresh()
+                return
+            }
+            let accepted = doIt(answer, as: computer, generation: answerGeneration)
+            if accepted {
+                rejectedComputerActions = 0
+                askedAbout = nil
+            } else {
+                recoverFromRejectedComputerAction("Computer action rejected: \(answer)", as: computer)
+            }
             return
         }
 
         guard !isThinking, askedAbout != thePositionInShort else { return }
+        let generation = decisionGeneration
         isThinking = true
         askedAbout = thePositionInShort
         // The frame the decision is about, held on to: the search reads it and plays its shots out on
         // copies of it, and nothing moves while it does — the balls are at rest and it is the computer's
         // turn, so the mouse has nothing to steer and the keys nothing to play.
-        let frame = controller
+        let frame = controller.snapshotForDecision()
+        let worker = computer.copyForDecision()
+        let token = DecisionToken()
+        pendingDecisionToken = token
         TableScene.thinking.async { [weak self] in
-            let action = computer.nextAction(for: frame)
+            guard !token.isCancelled else { return }
+            let action = worker.nextAction(for: frame)
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, !token.isCancelled, generation == self.decisionGeneration else { return }
                 self.answer = action
+                self.answerGeneration = generation
+                self.answerWorker = worker
+                self.pendingDecisionToken = nil
                 self.wake()
             }
         }
     }
 
     /// Carries out one of the computer's decisions on the frame it is looking at.
-    private func doIt(_ action: ComputerPlayer.Action, as computer: ComputerPlayer) {
-        guard !controller.isFrameOver,
+    @discardableResult
+    private func doIt(_ action: ComputerPlayer.Action, as computer: ComputerPlayer,
+                      generation: UInt64) -> Bool {
+        guard generation == decisionGeneration, !controller.isFrameOver,
               !theGameIsPaused, !controller.isAskingAboutANewGame,
-              controller.game.state.currentPlayer == computer.playerIndex else { return }
+              controller.game.state.currentPlayer == computer.playerIndex else { return false }
         switch action {
         case .shoot(let shot):
-            guard controller.canStrike else { return }
+            guard controller.canStrike else { return false }
             // The cue is put on the line and the tip on the ball first, and the stroke follows a moment
             // later: a player is seen to get down and play, rather than the balls going by themselves.
             controller.aimAngle = shot.angle
@@ -1466,17 +1569,40 @@ final class TableScene: SKScene {
             // time it takes to think, and the cue action itself. No pose on the ball first.
             shotOwedAt = CACurrentMediaTime()
         case .wait:
-            break
+            return false
         case .reRack:
             // Section 3 Rule 17, and the answer to two players fouling at a position neither of them can
             // make anything of: the frame is racked again rather than played on for ever.
+            guard controller.reRack() else { return false }
             for computer in computers.values { computer.resetDecisionHistory() }
-            controller.reRack()
         default:
             // Everything else — a colour, a free ball, where to put the cue ball, what to do after a foul
             // — is the game's own business and takes no time at all.
-            _ = ComputerMatch.apply(action, to: controller)
+            guard ComputerMatch.apply(action, to: controller) else { return false }
         }
+        wake()
+        requestRefresh()
+        return true
+    }
+
+    /// Reports a refused or unavailable computer decision and takes the least disruptive recovery:
+    /// learned selectors are removed so the search can answer, and only repeated refusals from the
+    /// search itself re-rack the frame.
+    private func recoverFromRejectedComputerAction(_ description: String,
+                                                   as computer: ComputerPlayer) {
+        rejectedComputerActions += 1
+        var report = description
+        if computer.disableLearnedPolicies() {
+            report += ". Falling back to the rule-based search."
+        } else if rejectedComputerActions >= 3 {
+            let reRacked = controller.reRack()
+            rejectedComputerActions = 0
+            report += reRacked
+                ? ". Repeated rejection: the frame has been re-racked."
+                : ". Repeated rejection and the frame could not be re-racked."
+        }
+        controller.note(report)
+        askedAbout = nil
         wake()
         requestRefresh()
     }
@@ -2261,6 +2387,9 @@ final class TableScene: SKScene {
     /// player asks for it with **Control** — see `keepTheMouseAsTheGames`.
     private var theGameWantsTheMouse: Bool {
         guard viewMode == .firstPerson, !isDraggingSpin else { return false }
+        // While a computer is at the table the human is watching, whatever stage the computer is
+        // at — including placing its cue ball. The watcher's head and feet remain theirs throughout.
+        if theComputerIsAtTheTable { return true }
         // A question does not take the mouse away, and does not put the pointer up for the player either
         // — not even the three that guard a whole frame, which are the ones most often asked at the end of
         // one. They are answered with the keys, or with the buttons by a player who has taken the pointer

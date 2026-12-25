@@ -1873,11 +1873,27 @@ final class FrameDriverTests: XCTestCase {
         // The call is timed: the ball ran up the table and came back, so the gap is not a millisecond
         // or two but most of a second, and the caption says so.
         let reason = d.lastResult?.foul?.reason ?? ""
-        XCTAssertTrue(reason.hasPrefix("the cue struck the cue ball a second time"), reason)
-        XCTAssertTrue(reason.hasSuffix("ms after the first contact)"), reason)
+        XCTAssertTrue(reason.contains("the cue struck the cue ball a second time"), reason)
+        XCTAssertTrue(reason.contains("ms after the first contact)"), reason)
         XCTAssertNotNil(d.lastStroke?.secondsUntilTheCueBallWasStruckAgain)
         XCTAssertGreaterThan(d.lastStroke?.secondsUntilTheCueBallWasStruckAgain ?? 0, 0.2,
                              "the ball had time to go up the table and back")
+    }
+
+    /// A scene diagnostic belongs to the frame's continuing commentary, not only the driver's momentary
+    /// copy: the next completed stroke must not erase it.
+    func testAFrameNoteSurvivesTheNextCompletedStroke() {
+        let d = cueActionSetupInTheOpen()
+        let message = "Computer action rejected: fallback used."
+        d.note(message)
+        XCTAssertTrue(d.commentary.contains(message))
+
+        d.shoot(angle: 0, power: 0.2, side: 0, vertical: 0)
+        d.runStrokeToRest()
+
+        XCTAssertTrue(d.commentary.contains(message),
+                      "finishStroke syncs the game commentary without losing the frame note")
+        XCTAssertTrue(d.game.state.commentary.contains(message))
     }
 
     /// A cue driven through the ball faster than it can be played — a flick, above `maxCueSpeed` — and

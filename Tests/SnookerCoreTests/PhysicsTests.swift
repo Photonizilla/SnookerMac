@@ -744,6 +744,66 @@ final class PhysicsTests: XCTestCase {
                        "the collision must not gain or lose momentum")
     }
 
+    /// A cue ball arriving symmetrically between two balls touches both at the same instant. Both
+    /// contacts must survive the physics step with the same timestamp; the sequential resolver must not
+    /// erase the second one after the first impulse.
+    func testSimultaneousCueContactsKeepBothBallsAndTheirTime() {
+        let offset = Table.ballDiameter * 0.6
+        let ahead = (Table.ballDiameter * Table.ballDiameter - offset * offset).squareRoot()
+        let cue = Vec2(1000, 1000)
+        let world = PhysicsWorld(balls: [
+            Ball(id: BallID.cue, color: .white, position: cue, velocity: Vec2(800, 0)),
+            Ball(id: BallID.firstRed, color: .red,
+                 position: Vec2(cue.x + ahead, cue.y + offset)),
+            Ball(id: BallID.firstRed + 1, color: .red,
+                 position: Vec2(cue.x + ahead, cue.y - offset)),
+        ])
+
+        var simultaneous: [BallContact] = []
+        for _ in 0..<1200 {
+            world.step(dt: 1.0 / 2400.0)
+            let cueContacts = world.ballContactsDuringLastStep.filter {
+                $0.a == BallID.cue || $0.b == BallID.cue
+            }
+            if !cueContacts.isEmpty {
+                simultaneous = cueContacts
+                break
+            }
+        }
+
+        let partners = Set(simultaneous.map { $0.a == BallID.cue ? $0.b : $0.a })
+        XCTAssertEqual(partners, [BallID.firstRed, BallID.firstRed + 1],
+                       "both balls touched at the first-contact instant are retained")
+        if let first = simultaneous.first {
+            for contact in simultaneous {
+                XCTAssertEqual(contact.time, first.time, accuracy: 1e-9)
+            }
+        }
+    }
+
+    func testAFrameReportsBothBallsFromASimultaneousFirstContact() {
+        let d = FrameDriver(playerNames: ["A", "B"])
+        let offset = Table.ballDiameter * 0.6
+        let ahead = (Table.ballDiameter * Table.ballDiameter - offset * offset).squareRoot()
+        var state = d.game.state
+        state.ballsOnTable = [BallID.cue, BallID.firstRed, BallID.firstRed + 1]
+        state.redsRemaining = 2
+        state.ballOn = .red
+        state.cueBallInHand = false
+        state.pending = nil
+        state.ballPositions[BallID.cue] = Vec2(1000, 1000)
+        state.ballPositions[BallID.firstRed] = Vec2(1000 + ahead, 1000 + offset)
+        state.ballPositions[BallID.firstRed + 1] = Vec2(1000 + ahead, 1000 - offset)
+        d.load(state)
+        d.aimAngle = 0
+        d.shoot(angle: 0, power: 0.35, side: 0, vertical: 0)
+        d.runStrokeToRest()
+
+        XCTAssertEqual(Set(d.lastStroke?.firstContacts ?? []),
+                       [BallID.firstRed, BallID.firstRed + 1],
+                       "the rules receive every ball in a genuine simultaneous first contact")
+    }
+
     /// TP A-14's ball-to-ball friction coefficient, evaluated at speeds in metres per second.
     func testBallBallFrictionFallsWithRelativeTangentialSpeed() {
         XCTAssertEqual(PhysicsWorld.ballFriction(relativeTangentialSpeed: 0), 0.117951,

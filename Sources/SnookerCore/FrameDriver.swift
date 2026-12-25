@@ -332,6 +332,15 @@ public final class FrameDriver {
     public private(set) var lastResult: TurnResult?
     public private(set) var flash: String?
 
+    /// Adds a line to the frame's commentary without changing the rules state: used by the scene to
+    /// report a computer action the driver rejected and the fallback it applied. The line lives in
+    /// `GameState.commentary` as well as the driver's copy, so later strokes and administrative updates
+    /// cannot erase it from the continuing frame log.
+    public func note(_ message: String) {
+        game.withState { $0.commentary.append(message) }
+        commentary.append(message)
+    }
+
     private var chargeStart: TimeInterval?
     private var simulationClock: Double = 0
     private var strokeCueStart: Vec2 = .zero
@@ -339,7 +348,11 @@ public final class FrameDriver {
     /// the ones that did not (Rule 8(b), the push stroke).
     private var positionsBeforeStroke: [Int: Vec2] = [:]
     private var report = StrokeReport()
-    private var contactedCueBalls: [Int] = []
+    /// The earliest cue-ball/object-ball contact time in the running stroke, and every object ball
+    /// struck at that same instant. Keeping the time rather than only the first event preserves genuine
+    /// simultaneous contacts for the rules engine.
+    private var earliestCueContactAt: Double?
+    private var firstContactIDs: Set<Int> = []
     /// Balls the stick itself has touched during the stroke: see `StrokeReport.ballsTheCueTouched`.
     private var ballsTheCueTouched: [Int] = []
 
@@ -413,6 +426,20 @@ public final class FrameDriver {
         commentary = game.state.commentary
     }
 
+    /// An independent copy for a background decision. It carries the position and mode but shares no
+    /// mutable state with the live driver, so the main-thread game may change or discard the frame while
+    /// the computer is thinking.
+    public func snapshotForDecision() -> FrameDriver {
+        let copy = FrameDriver(playerNames: playerNames)
+        copy.game.withState { $0 = game.state }
+        copy.world = FrameDriver.makeWorld(for: game.state)
+        copy.mode = mode
+        copy.canRepositionCueBall = canRepositionCueBall
+        copy.status = status
+        copy.commentary = commentary
+        return copy
+    }
+
     private func writePhysicsPositionsIntoState() {
         game.withState { state in
             for ball in world.balls where ball.onTable {
@@ -440,6 +467,8 @@ public final class FrameDriver {
 
     public var scores: [Int] { game.state.scores }
     public var playerNames: [String] { game.state.players.map(\.name) }
+    /// The best break by each player in this frame. A new frame or re-rack starts both values afresh.
+    public var highestBreaks: [Int] { game.state.players.map(\.highestBreak) }
 
     /// True while the ball on is a colour of the striker's own choice, so that the colours can stay
     /// on offer until they play the stroke.
@@ -1430,7 +1459,8 @@ public final class FrameDriver {
         positionsBeforeStroke = Dictionary(uniqueKeysWithValues:
             world.balls.filter(\.onTable).map { ($0.id, $0.position) })
         report = StrokeReport()
-        contactedCueBalls = []
+        earliestCueContactAt = nil
+        firstContactIDs = []
         ballsTheCueTouched = []
         simulationClock = 0
         flash = nil
@@ -1704,6 +1734,7 @@ public final class FrameDriver {
             let h = min(step, remaining)
             world.clearEvents()
             world.step(dt: h)
+            noteFirstContacts(world.ballContactsDuringLastStep, baseTime: simulationClock)
             collectEvents(world.events)
             remaining -= h
             simulationClock += h
@@ -1790,6 +1821,28 @@ public final class FrameDriver {
         }
     }
 
+    /// Retains every cue-ball contact at the earliest time in the stroke. The physics reports contact
+    /// time from the beginning of one `step(dt:)`; `baseTime` places that step on the stroke's clock.
+    private func noteFirstContacts(_ contacts: [BallContact], baseTime: Double) {
+        let tolerance = 1e-9
+        for contact in contacts {
+            guard contact.a == BallID.cue || contact.b == BallID.cue else { continue }
+            let other = contact.a == BallID.cue ? contact.b : contact.a
+            let time = baseTime + contact.time
+            if let earliest = earliestCueContactAt {
+                if time < earliest - tolerance {
+                    earliestCueContactAt = time
+                    firstContactIDs = [other]
+                } else if abs(time - earliest) <= tolerance {
+                    firstContactIDs.insert(other)
+                }
+            } else {
+                earliestCueContactAt = time
+                firstContactIDs = [other]
+            }
+        }
+    }
+
     private func collectEvents(_ events: [PhysicsEvent]) {
         // Where a ball is, for the sound the contact makes: the whole of what a pan is worked from.
         func whereIs(_ ball: Int) -> Vec2 { world.ball(id: ball)?.position ?? .zero }
@@ -1797,11 +1850,7 @@ public final class FrameDriver {
             switch event {
             case .ballBall(let a, let b, let relativeSpeed):
                 if a == BallID.cue || b == BallID.cue {
-                    let other = a == BallID.cue ? b : a
-                    if !contactedCueBalls.contains(other) {
-                        contactedCueBalls.append(other)
-                        report.contactedAnyObjectBall = true
-                    }
+                    report.contactedAnyObjectBall = true
                 }
                 let meeting = (whereIs(a) + whereIs(b)) / 2
                 impacts.append(Impact(kind: .ballOnBall, at: meeting, speed: relativeSpeed))
@@ -1840,7 +1889,7 @@ public final class FrameDriver {
     }
 
     private func finishStroke() {
-        report.firstContacts = contactedCueBalls.first.map { [$0] } ?? []
+        report.firstContacts = firstContactIDs.sorted()
         report.ballsTheCueTouched = ballsTheCueTouched
         report.movedBalls = world.balls.compactMap { ball in
             guard let before = positionsBeforeStroke[ball.id] else { return nil }
@@ -2134,12 +2183,16 @@ public final class FrameDriver {
         status = "\(playerNames[currentPlayer]): place the cue ball in the D."
     }
 
-    public func chooseColour(_ colour: BallColor) {
-        game.nominateColour(colour)
+    @discardableResult
+    public func chooseColour(_ colour: BallColor) -> Bool {
+        let accepted = game.nominateColour(colour)
         // A colour chosen by hand is the striker's own: the aim does not get to change it afterwards, and
         // looking about the table is free.
-        if game.state.nominatedColour == colour { theStrikerChoseTheColourByHand = true }
-        decideNextMode()
+        if accepted {
+            if game.state.nominatedColour == colour { theStrikerChoseTheColourByHand = true }
+            decideNextMode()
+        }
+        return accepted
     }
 
     /// The colour the cue is pointing at, taken as the striker's nomination. True when that nominated
@@ -2168,19 +2221,25 @@ public final class FrameDriver {
         return true
     }
 
-    public func chooseFreeBall(_ colour: BallColor) {
-        game.nominateFreeBall(colour)
-        decideNextMode()
+    @discardableResult
+    public func chooseFreeBall(_ colour: BallColor) -> Bool {
+        let accepted = game.nominateFreeBall(colour)
+        if accepted { decideNextMode() }
+        return accepted
     }
 
-    public func declineFreeBall() {
-        game.declineFreeBall()
-        decideNextMode()
+    @discardableResult
+    public func declineFreeBall() -> Bool {
+        let accepted = game.declineFreeBall()
+        if accepted { decideNextMode() }
+        return accepted
     }
 
-    public func playFromPositionLeft() {
-        game.acceptPositionLeft()
-        decideNextMode()
+    @discardableResult
+    public func playFromPositionLeft() -> Bool {
+        let accepted = game.acceptPositionLeft()
+        if accepted { decideNextMode() }
+        return accepted
     }
 
     /// Whether the non-offender may still take their answer to the foul (or miss) question back: the
@@ -2189,35 +2248,43 @@ public final class FrameDriver {
     public var canChooseSomethingElse: Bool { game.canChooseSomethingElse }
 
     /// Puts that question back, with the position as it was when it was asked.
-    public func chooseSomethingElse() {
-        guard game.canChooseSomethingElse else { return }
-        game.chooseSomethingElse()
+    @discardableResult
+    public func chooseSomethingElse() -> Bool {
+        guard game.chooseSomethingElse() else { return false }
         decideNextMode()
         commentary = game.state.commentary
+        return true
     }
 
-    public func askOffenderToPlayAgain() {
-        game.askOffenderToPlayAgain()
-        decideNextMode()
+    @discardableResult
+    public func askOffenderToPlayAgain() -> Bool {
+        let accepted = game.askOffenderToPlayAgain()
+        if accepted { decideNextMode() }
+        return accepted
     }
 
     /// Ask for the balls to be replaced and the offender to play again from the original position.
-    public func requestOriginalPosition() {
-        game.requestOriginalPosition()
+    @discardableResult
+    public func requestOriginalPosition() -> Bool {
+        guard game.requestOriginalPosition() else { return false }
         syncWorldFromState()
         decideNextMode()
+        return true
     }
 
-   public func reRack() {
-       takeBackTheCountIfTheFrameHadEnded()
-       game.reRack()
-       syncWorldFromState()
+    @discardableResult
+    public func reRack() -> Bool {
+        guard mode != .simulating else { return false }
+        takeBackTheCountIfTheFrameHadEnded()
+        game.reRack()
+        syncWorldFromState()
         theStrikerChoseTheColourByHand = false
-       isAskingAboutAReRack = false
+        isAskingAboutAReRack = false
         mode = .placingCueBall
         canRepositionCueBall = true
         status = "Stalemate: frame re-racked, scores nullified. \(playerNames[currentPlayer]) to break."
         commentary = game.state.commentary
+        return true
     }
 
     public func concede() {
@@ -2234,9 +2301,11 @@ public final class FrameDriver {
     public var canClaimTheFrame: Bool { game.strikerMayClaimTheFrame }
 
     /// Claims the frame for the player it is there for. Does nothing when it is not there to claim.
-    public func claimTheFrame() {
-        guard game.claimTheFrame() else { return }
+    @discardableResult
+    public func claimTheFrame() -> Bool {
+        guard game.claimTheFrame() else { return false }
         decideNextMode()
+        return true
     }
 
     // MARK: - Aim assistance

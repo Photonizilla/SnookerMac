@@ -4,6 +4,22 @@ public enum CushionSide: String, Equatable, Sendable {
     case bottom, top, left, right
 }
 
+/// A ball-ball contact located within the `step(dt:)` call that found it.
+public struct BallContact: Equatable, Sendable {
+    public let a: Int
+    public let b: Int
+    public let relativeSpeed: Double
+    /// Seconds from the beginning of the `step(dt:)` call to the contact.
+    public let time: Double
+
+    public init(a: Int, b: Int, relativeSpeed: Double, time: Double) {
+        self.a = a
+        self.b = b
+        self.relativeSpeed = relativeSpeed
+        self.time = time
+    }
+}
+
 /// Things that happen during a stroke. The rules engine adjudicates from these.
 public enum PhysicsEvent: Equatable, Sendable {
     /// Two balls collided; `relativeSpeed` is the closing speed in mm/s.
@@ -664,6 +680,10 @@ public final class PhysicsWorld {
 
     public private(set) var balls: [Ball]
     public private(set) var events: [PhysicsEvent] = []
+    /// The earliest ball-ball contacts seen in each physics substep of the last `step(dt:)` call,
+    /// stamped with their time from the start of that call. The event list keeps its historical shape;
+    /// this companion keeps the timing needed to identify genuinely simultaneous first contacts.
+    public private(set) var ballContactsDuringLastStep: [BallContact] = []
     /// How long the stroke has been running, in seconds: set to zero by the strike itself
     /// (`applyCueStrike`), and advanced by every step of the simulation after it. It is what times a
     /// second touch of the cue ball from the first.
@@ -1328,7 +1348,9 @@ public final class PhysicsWorld {
     /// Advances the simulation by `dt` seconds, subdividing so no ball jumps more than
     /// ~1.5 mm in a single integration step (keeps collisions and pockets reliable).
     public func step(dt: Double) {
+        ballContactsDuringLastStep.removeAll(keepingCapacity: true)
         var remaining = dt
+        var elapsed = 0.0
         while remaining > 1e-9 {
             // A step is short enough that no ball moves more than a millimetre and a half in it — and short
             // enough for a strike's own **contact**, where the ball goes from standing to the speed of the
@@ -1342,10 +1364,11 @@ public final class PhysicsWorld {
             let h = min(remaining, cap, 1.0 / 240.0)
             clock += h
             integrate(h)
-            resolveCollisions(over: h)
+            resolveCollisions(over: h, startingAt: elapsed)
             resolveTheCue(dt: h)
             settleVertically(h)
             remaining -= h
+            elapsed += h
         }
         takeJumps()
         takeBallsOffTheTable()
@@ -1754,7 +1777,7 @@ public final class PhysicsWorld {
         }
     }
 
-    private func resolveCollisions(over h: Double) {
+    private func resolveCollisions(over h: Double, startingAt stepStart: Double) {
         // Ball vs cushion.
         for i in balls.indices where balls[i].onTable {
             for cushion in cushions {
@@ -1800,12 +1823,55 @@ public final class PhysicsWorld {
             balls[i] = ball
         }
 
+        recordTheEarliestBallContacts(over: h, startingAt: stepStart)
+
         // Ball vs ball.
         for i in balls.indices {
             guard balls[i].onTable else { continue }
             for j in (i + 1)..<balls.count where balls[j].onTable {
                 resolveBallPair(i, j, over: h)
             }
+        }
+    }
+
+    /// Finds the earliest ball-ball touches present in this substep before resolving any of them.
+    /// The subsequent sequential impulses can change whether a later pair still looks like a contact,
+    /// so simultaneous contacts have to be identified from the pre-impulse state.
+    private func recordTheEarliestBallContacts(over h: Double, startingAt stepStart: Double) {
+        let diameter = Table.ballDiameter
+        let diameterSquared = diameter * diameter
+        var candidates: [(first: Int, second: Int, time: Double, speed: Double)] = []
+
+        for i in balls.indices where balls[i].onTable {
+            let a = balls[i]
+            let va = Vec3(a.velocity.x, a.velocity.y, a.verticalVelocity)
+            for j in (i + 1)..<balls.count where balls[j].onTable {
+                let b = balls[j]
+                let now = Vec3(b.position.x - a.position.x, b.position.y - a.position.y,
+                               b.height - a.height)
+                guard now.lengthSquared < diameterSquared else { continue }
+                let relative = va - Vec3(b.velocity.x, b.velocity.y, b.verticalVelocity)
+                let closing = now.dot(relative)
+                let speedSquared = relative.lengthSquared
+                guard closing > 0, speedSquared > 1e-12 else { continue }
+                let discriminant = closing * closing
+                    - speedSquared * (now.lengthSquared - diameterSquared)
+                guard discriminant >= 0 else { continue }
+                let back = (discriminant.squareRoot() - closing) / speedSquared
+                guard back > 0, back <= h else { continue }
+                let separation = now - relative * back
+                let normal = separation.length > 1e-9 ? separation.normalized : Vec3(1, 0, 0)
+                let speed = relative.dot(normal)
+                guard speed > 1e-9 else { continue }
+                candidates.append((i, j, h - back, speed))
+            }
+        }
+        guard let earliest = candidates.map(\.time).min() else { return }
+        let tolerance = max(1e-10, h * 1e-6)
+        for candidate in candidates where abs(candidate.time - earliest) <= tolerance {
+            ballContactsDuringLastStep.append(
+                BallContact(a: balls[candidate.first].id, b: balls[candidate.second].id,
+                            relativeSpeed: candidate.speed, time: stepStart + earliest))
         }
     }
 

@@ -394,6 +394,34 @@ final class ComputerPlayerTests: XCTestCase {
         }
     }
 
+    /// A recursive search result carries the value of the selected continuation, not merely the
+    /// selected shot's one-shot score. Without that, a third ply cannot see the points available after
+    /// the child's chosen first shot.
+    func testTheSearchReturnsTheContinuationValueItSelected() {
+        let driver = straightRedSetup()
+        let computer = ComputerPlayer(playerIndex: 0, difficulty: .easy)
+        computer.aimError = 0
+        computer.depth = 2
+        computer.timeBudget = 4
+        var budget = 0
+        let found = computer.search(from: driver, depth: 2,
+                                    deadline: Date().addingTimeInterval(4), budget: &budget)
+        guard let choice = found.choice,
+              let outcome = computer.playOutcome(of: choice.shot, in: driver, error: choice.draw),
+              let leaf = outcome.leaf else {
+            return XCTFail("the search did not return a playable first shot")
+        }
+
+        let probe = FrameDriver(playerNames: driver.playerNames)
+        probe.load(leaf)
+        var deeperBudget = 0
+        let deeper = computer.search(from: probe, depth: 1,
+                                     deadline: Date().addingTimeInterval(4), budget: &deeperBudget)
+        let continued = 0.9 * Double(outcome.points) + deeper.value
+        XCTAssertEqual(found.value, max(outcome.value, continued), accuracy: 1e-9,
+                       "search.value is the selected line's value, including its continuation")
+    }
+
     func testTheShotIsTunedInEveryOneOfItsControls() {
         // The strength, both spins and the lift of the cue are the shot, and the search tries them all:
         // a hard search with a fallible cue is allowed to move any of them.
@@ -955,18 +983,93 @@ final class ComputerPlayerTests: XCTestCase {
         XCTAssertEqual(asked.first?.values.count, PositionFeatures.count)
     }
 
+    /// A background decision receives independent position and player copies, so a new game or a changed
+    /// difficulty cannot mutate the work it is judging or race with it.
+    func testDecisionCopiesAreIndependentOfTheLiveFrameAndPlayer() {
+        let live = straightRedSetup()
+        let snapshot = live.snapshotForDecision()
+        let redBefore = snapshot.game.state.ballPositions[BallID.firstRed]
+        let playerBefore = snapshot.game.state.currentPlayer
+
+        let computer = ComputerPlayer(playerIndex: 0, difficulty: .easy)
+        computer.aimError = 0.1
+        let worker = computer.copyForDecision()
+        live.game.withState { state in
+            state.currentPlayer = 1
+            state.ballPositions[BallID.firstRed] = Vec2(3000, 1400)
+        }
+        computer.aimError = 0.5
+
+        XCTAssertEqual(snapshot.game.state.ballPositions[BallID.firstRed], redBefore)
+        XCTAssertEqual(snapshot.game.state.currentPlayer, playerBefore)
+        XCTAssertEqual(worker.playerIndex, 0)
+        XCTAssertEqual(worker.aimError, 0.1, accuracy: 1e-12)
+    }
+
+    /// If a learned action is rejected, disabling the learned selectors leaves the rule-based search
+    /// intact as a safe fallback rather than repeatedly offering the same invalid action.
+    func testDisablingLearnedPoliciesLeavesTheRuleBasedSearchAvailable() {
+        let computer = ComputerPlayer(playerIndex: 0, difficulty: .easy)
+        computer.decideEverything = { _ in nil }
+        let action = computer.nextAction(for: straightRedSetup())
+        XCTAssertEqual(action, .wait)
+        XCTAssertNotNil(computer.lastDecisionFailure,
+                        "a nil learned decision is distinguished from an ordinary idle turn")
+        XCTAssertTrue(computer.usesLearnedPolicies)
+        XCTAssertTrue(computer.disableLearnedPolicies())
+        XCTAssertFalse(computer.usesLearnedPolicies)
+        XCTAssertFalse(computer.disableLearnedPolicies(), "there is nothing left to disable")
+        XCTAssertNotNil(computer.bestShot(for: straightRedSetup()),
+                        "the rule-based search can still choose a stroke")
+    }
+
+    /// A rule-based search that finds no action marks its `.wait` as a no-action result. Repeated
+    /// requests on the unchanged position must then advance to the player's re-rack exit.
+    func testNoActionWaitsAreMarkedAndReachTheReRackExit() {
+        let computer = ComputerPlayer(playerIndex: 0, difficulty: .easy)
+        computer.settings.potLimit = 0
+        computer.settings.safetyLimit = 0
+        computer.settings.escapeLimit = 0
+        let driver = straightRedSetup()
+
+        for request in 1...6 {
+            let action = computer.nextAction(for: driver)
+            XCTAssertEqual(action, .wait, "request \(request) finds no action")
+            XCTAssertTrue(computer.lastDecisionNoAction,
+                          "the scene can distinguish this from a temporary busy wait")
+            XCTAssertNil(computer.lastDecisionFailure,
+                         "the rule-based search did not suffer a learned-model failure")
+        }
+        XCTAssertEqual(computer.nextAction(for: driver), .reRack,
+                       "the seventh request exits the repeated position")
+    }
+
     // MARK: - Positions to learn from
 
-    func testThePositionGeneratorGivesTheSamePositionsFromTheSameSeed() {
-        let first = PositionGenerator.positions(count: 3, reds: 15, seed: 42)
-        let second = PositionGenerator.positions(count: 3, reds: 15, seed: 42)
+    func testThePositionGeneratorGivesTheSamePositionsFromTheSameSeed() throws {
+        let first = try PositionGenerator.positions(count: 3, reds: 15, seed: 42)
+        let second = try PositionGenerator.positions(count: 3, reds: 15, seed: 42)
         XCTAssertEqual(first.map(\.ballPositions), second.map(\.ballPositions))
-        let other = PositionGenerator.positions(count: 3, reds: 15, seed: 43)
+        let other = try PositionGenerator.positions(count: 3, reds: 15, seed: 43)
         XCTAssertNotEqual(first.map(\.ballPositions), other.map(\.ballPositions))
     }
 
-    func testGeneratedPositionsAreOnesTheGameCanBePlayedFrom() {
-        for state in PositionGenerator.positions(count: 12, reds: 15, seed: 5) {
+    func testPositionGenerationReportsAnExhaustedLayoutInsteadOfReturningAnOverlap() {
+        var random = SeededRandom(seed: 1)
+        XCTAssertThrowsError(
+            try PositionGenerator.randomLayout(reds: 1, using: &random,
+                                               layoutAttempts: 3, positionsPerBall: 0)
+        ) { error in
+            guard let failure = error as? PositionGenerator.GenerationError else {
+                return XCTFail("expected a typed generation failure")
+            }
+            XCTAssertEqual(failure.layoutsAttempted, 3)
+            XCTAssertEqual(failure.ballID, BallID.cue)
+        }
+    }
+
+    func testGeneratedPositionsAreOnesTheGameCanBePlayedFrom() throws {
+        for state in try PositionGenerator.positions(count: 12, reds: 15, seed: 5) {
             let onTheTable = state.ballsOnTable.compactMap { state.ballPositions[$0] }
             XCTAssertEqual(onTheTable.count, state.ballsOnTable.count)
             for position in onTheTable {
@@ -982,6 +1085,16 @@ final class ComputerPlayerTests: XCTestCase {
             XCTAssertEqual(state.redsRemaining, 15)
             XCTAssertFalse(state.frameOver)
             XCTAssertFalse(state.cueBallInHand)
+            if state.redsRemaining > 0 {
+                XCTAssertTrue(state.ballOn == .red || state.ballOn == .anyColour,
+                              "the colours sequence cannot start while Reds remain")
+                if state.ballOn == .anyColour {
+                    guard case .nominateColour(let options)? = state.pending else {
+                        return XCTFail("a colour of choice must arrive with its nomination prompt")
+                    }
+                    XCTAssertFalse(options.isEmpty)
+                }
+            }
 
             // And the frame really takes it: a driver loaded with it has something to play.
             let driver = FrameDriver(playerNames: ["A", "B"])
@@ -991,12 +1104,12 @@ final class ComputerPlayerTests: XCTestCase {
         }
     }
 
-    func testAShortSetOfGeneratedPositionsCanBePlayedOut() {
+    func testAShortSetOfGeneratedPositionsCanBePlayedOut() throws {
         // The same loop the dataset is made with, small enough for a test: a dozen strokes from each of a
         // few generated positions, with the player never stuck for something to do. A whole frame from each
         // would take minutes in a debug build and prove nothing more.
         var strokes = 0
-        for position in PositionGenerator.positions(count: 3, reds: 6, seed: 11) {
+        for position in try PositionGenerator.positions(count: 3, reds: 6, seed: 11) {
             let driver = FrameDriver(playerNames: ["A", "B"])
             driver.load(position)
             let players = [ComputerPlayer(playerIndex: 0, difficulty: .easy),
@@ -1020,5 +1133,31 @@ final class ComputerPlayerTests: XCTestCase {
             XCTAssertEqual(here, 12, "twelve strokes were played from the position")
         }
         XCTAssertEqual(strokes, 36)
+    }
+
+    /// `ComputerMatch.apply` is the acceptance boundary for a headless decision: an unavailable
+    /// administrative action has to be reported as rejected rather than as progress.
+    func testComputerMatchReportsRejectedAdministrativeActions() {
+        let driver = FrameDriver(playerNames: ["A", "B"])
+        XCTAssertFalse(ComputerMatch.apply(.nominateColour(.black), to: driver))
+        XCTAssertFalse(ComputerMatch.apply(.takeAFreeBall(.black), to: driver))
+        XCTAssertFalse(ComputerMatch.apply(.declineTheFreeBall, to: driver))
+        XCTAssertFalse(ComputerMatch.apply(.playFromHere, to: driver))
+        XCTAssertFalse(ComputerMatch.apply(.askTheOffenderToPlayAgain, to: driver))
+        XCTAssertFalse(ComputerMatch.apply(.replaceTheBalls, to: driver))
+        XCTAssertFalse(ComputerMatch.apply(.claimTheFrame, to: driver))
+
+        var state = driver.game.state
+        state.ballsOnTable = [BallID.cue, BallID.black]
+        state.ballPositions[BallID.cue] = Vec2(600, Table.centreY)
+        state.ballPositions[BallID.black] = Table.blackSpot
+        state.redsRemaining = 0
+        state.ballOn = .anyColour
+        state.cueBallInHand = false
+        state.pending = .nominateColour(options: [.black])
+        driver.load(state)
+        XCTAssertTrue(ComputerMatch.apply(.nominateColour(.black), to: driver),
+                      "a colour that can be nominated is accepted")
+        XCTAssertEqual(driver.game.state.nominatedColour, .black)
     }
 }

@@ -9,3 +9,13 @@ xcuserdata/
 
 # macOS
 .DS_Store
+
+# Locally generated AI training artifacts. The small deployed runtime models at the top level of
+# AI/Models are app input; session data and version archives are reproducible local output.
+AI/Sessions/
+AI/Models/Versions/
+AI/Models/Versions-legacy-*/
+AI/Models/Legacy-*/
+AI/Models/*.pt
+AI/__pycache__/
+*.pyc

@@ -48,31 +48,23 @@ public enum ComputerMatch {
         case .placeCueBall(let point):
             return driver.placeCueBall(at: point)
         case .nominateColour(let colour):
-            driver.chooseColour(colour)
-            return true
+            return driver.chooseColour(colour)
         case .takeAFreeBall(let colour):
-            driver.chooseFreeBall(colour)
-            return true
+            return driver.chooseFreeBall(colour)
         case .declineTheFreeBall:
-            driver.declineFreeBall()
-            return true
+            return driver.declineFreeBall()
         case .playFromHere:
-            driver.playFromPositionLeft()
-            return true
+            return driver.playFromPositionLeft()
         case .askTheOffenderToPlayAgain:
-            driver.askOffenderToPlayAgain()
-            return true
+            return driver.askOffenderToPlayAgain()
         case .replaceTheBalls:
-            driver.requestOriginalPosition()
-            return true
+            return driver.requestOriginalPosition()
         case .claimTheFrame:
-            driver.claimTheFrame()
-            return true
+            return driver.claimTheFrame()
         case .reRack:
             // Section 3 Rule 17: a position neither player can make anything of is begun again. The
             // computer asks for it when it has been fouling at the same position for long enough.
-            driver.reRack()
-            return true
+            return driver.reRack()
         case .shoot(let shot):
             // Played the way a player plays it — a charge and the cue action it leaves behind — so that a
             // frame played out headless is the same game as one played at the table, down to the stick the

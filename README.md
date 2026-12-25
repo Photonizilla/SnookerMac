@@ -17,7 +17,7 @@ Open **`Snooker.xcodeproj`**. Three targets:
 |---|---|---|
 | `SnookerCore` | macOS framework | the game logic: vectors, table, physics, rules, frame driver, player camera |
 | `Snooker` | macOS app | the window, the SpriteKit HUD and the SceneKit table; links and embeds `SnookerCore` |
-| `SnookerCoreTests` | unit test bundle | the 271 tests, linked against `SnookerCore` |
+| `SnookerCoreTests` | unit test bundle | the 319 tests, linked against `SnookerCore` |
 
 Press **Run** (`Cmd+R`) to build and launch, **Test** (`Cmd+U`) to run the suite. The
 `Snooker` scheme is shared, so it works from a fresh checkout.
@@ -35,7 +35,7 @@ leaves a double-clickable app in `build/Snooker.app`. Where this project lives i
 larger folder there is also a `Play Snooker.command` beside it that does the same from the
 outside; a clone has the script.
 
-Requires macOS 13+ and Xcode (built and tested with Xcode 27 / Swift 6.4). The app builds
+Requires macOS 14+ and Xcode (built and tested with Xcode 27 / Swift 6.4). The app builds
 universal: arm64 and x86_64.
 
 ## Controls
@@ -84,6 +84,8 @@ require: colour nomination, free-ball nomination, and the choices after a foul o
 
 Across the top: the score board — each player's name, their score and the frames each has won, with
 the player at the table marked by the triangle on their own name — and, above it, the frame number.
+Below each name is **Highest break**, that player's best scoring visit in the current frame. It starts
+again at zero for every new frame or re-rack.
 Down the left under it are **Break**, **Ball on** and **Points remaining**, and below those, when it
 applies, the caption **Snookers required**: the player at the table is further behind than the points
 still on the table, so only fouls will bring them back. (Being behind by *exactly* what the balls are
@@ -991,8 +993,8 @@ Sources/SnookerApp/           app target: the Mac app
   Snapshots.swift             offscreen renders and text reports, for checking the 3D view
   ComputerOpponent.swift      the headless harness: playing frames, timing them, probing them
   LearnedValue.swift          Core ML loading for the decision, value and Shooter-target models
-Tests/SnookerCoreTests/       test target: 271 tests (85 rules, 69 physics, 67 end-to-end, 12 camera,
-                              38 computer player)
+Tests/SnookerCoreTests/       test target: 319 tests (95 rules, 81 physics, 73 end-to-end, 13 camera,
+                              57 computer player)
 AI/                           decision, value and Shooter-model training, conversion and measurement
 Scripts/build-app.sh          optional command-line build that assembles build/Snooker.app
 ```
@@ -1710,8 +1712,12 @@ The Exact + Deep Learned player uses three distinct roles:
 Model and Shooter share one dataset which records the cue-ball endpoint and stroke left by the Exact
 teacher, so Model learns a reachable target and Shooter learns the corresponding controls. Legacy
 direct-stroke models remain loadable as a rollback path; their seven-number output is recognised and
-bypasses the new split. The AI model and Studio session folders are intentionally empty after the reset;
-the next Full Exact training run creates the first new version.
+bypasses the new split. Runtime deployment needs only the compiled top-level models in
+`AI/Models` (`Candidate2.mlmodelc`, `Shooter2.mlmodelc`, `Decider2.mlmodelc` and
+`deployed.json`); without them the game uses the rule-based Exact player. `AI/Models/Versions/`,
+`AI/Sessions/`, checkpoints, rollout files and training logs are locally generated training
+artifacts, not application distribution content. They should remain outside ordinary version
+control; a shared archive belongs in release assets or dedicated model storage.
 
 ### Judging a position with a learned network
 
@@ -1743,7 +1749,7 @@ the search, the physics and the rules are untouched either way.
 xcodebuild -project Snooker.xcodeproj -scheme Snooker -destination 'platform=macOS' test
 ```
 
-or press `Cmd+U` in Xcode. 271 tests: the rules tests build situations directly (for example
+or press `Cmd+U` in Xcode. 319 tests: the rules tests build situations directly (for example
 "Black is the only ball left, so the first pot ends the frame"), the end-to-end tests place
 the cue ball, aim, shoot, run the simulation and check the adjudication, the camera tests
 check where the player's eye ends up and where it is looking, and the computer player's

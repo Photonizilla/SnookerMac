@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import SpriteKit
 import SnookerCore
 
 /// The computer player, headless: no window, no picture, just frames played out and counted.
@@ -213,8 +214,8 @@ enum ComputerOpponent {
             driver.game.decideTheDraw = { frame % 2 }
             // A layout to start from, different every frame: a teacher with no aim error plays the same
             // opening frame after frame, and a dataset of six of those is a dataset of one position.
-            let layout = PositionGenerator.positions(count: 1, reds: min(15, options.reds),
-                                                     seed: options.seed &+ UInt64(frame) &* 7919)[0]
+            let layout = generatedPositions(count: 1, reds: min(15, options.reds),
+                                            seed: options.seed &+ UInt64(frame) &* 7919)[0]
             driver.load(layout)
             let players = [ComputerPlayer(playerIndex: 0, difficulty: .hard),
                            ComputerPlayer(playerIndex: 1, difficulty: .hard)]
@@ -954,6 +955,14 @@ enum ComputerOpponent {
     /// teacher makes a placement decision), a random **mid-frame** layout, and the **colours-only** endgame.
     /// More of the same random layout does not teach the administrative heads anything; a different start
     /// does.
+    private static func generatedPositions(count: Int, reds: Int, seed: UInt64) -> [GameState] {
+        do {
+            return try PositionGenerator.positions(count: count, reds: reds, seed: seed)
+        } catch {
+            fatalError("Position generation failed: \(error)")
+        }
+    }
+
     static func loadTheStart(of frame: Int, into driver: FrameDriver, options: Options) {
         if options.throatPositions {
             loadAThroatStart(of: frame, into: driver, options: options)
@@ -964,8 +973,8 @@ enum ComputerOpponent {
             driver.game.beginFrame(startingPlayer: frame % 2, reds: min(15, options.reds))
             driver.syncWorldFromState()               // a rack with the requested red count
         case 1:
-            driver.load(PositionGenerator.positions(count: 1, reds: min(15, options.reds),
-                                                     seed: options.seed &+ UInt64(frame) &* 7919)[0])
+            driver.load(generatedPositions(count: 1, reds: min(15, options.reds),
+                                           seed: options.seed &+ UInt64(frame) &* 7919)[0])
         default:
             var state = GameState(playerNames: ["A", "B"], redCount: min(15, options.reds))
             let spots: [(BallColor, Vec2)] = [(.yellow, Table.yellowSpot), (.green, Table.greenSpot),
@@ -2365,8 +2374,8 @@ enum ComputerOpponent {
     static func export(path: String, options: Options) -> Int32 {
         var random = SeededRandom(seed: options.seed ^ 0x5EED_1234)
         let unit: () -> Double = { random.unit() }
-        let starts = PositionGenerator.positions(count: options.positions, reds: options.reds,
-                                                 seed: options.seed)
+        let starts = generatedPositions(count: options.positions, reds: options.reds,
+                                        seed: options.seed)
         var samples: [TrainingSample] = []
         var visits = 0
         var strokes = 0
@@ -2476,8 +2485,8 @@ enum ComputerOpponent {
     /// Plays positions out and says what the player did with them: the benchmark a learned value function
     /// has to beat, and the one a change to the player is measured against.
     static func measure(options: Options) -> Int32 {
-        let starts = PositionGenerator.positions(count: options.positions, reds: options.reds,
-                                                 seed: options.seed)
+        let starts = generatedPositions(count: options.positions, reds: options.reds,
+                                        seed: options.seed)
         let start = Date()
         var visits = 0
         var strokes = 0
@@ -2628,8 +2637,8 @@ enum ComputerOpponent {
     /// thing the aim error is *for*: whether a player that knows it can miss chooses differently — plays
     /// safe where the exact player would go for the pot — as opposed to merely missing more often.
     static func choices(options: Options) -> Int32 {
-        let starts = PositionGenerator.positions(count: options.positions, reds: options.reds,
-                                                 seed: options.seed)
+        let starts = generatedPositions(count: options.positions, reds: options.reds,
+                                        seed: options.seed)
         var random = SeededRandom(seed: options.seed ^ 0xC0FFEE)
         let unit: () -> Double = { random.unit() }
         var compared = 0
@@ -2714,8 +2723,8 @@ enum ComputerOpponent {
             return 1
         }
         let challengerDepth = options.challengerDepth ?? options.depth ?? 3
-        let starts = PositionGenerator.positions(count: options.positions, reds: options.reds,
-                                                 seed: options.seed)
+        let starts = generatedPositions(count: options.positions, reds: options.reds,
+                                        seed: options.seed)
         let start = Date()
 
         /// The first visit from a position: what the striker scores with it, and how many strokes it takes.
@@ -2821,6 +2830,41 @@ enum ComputerOpponent {
             if !condition { trouble.append(what) }
         }
 
+        let boardScene = TableScene(size: CGSize(width: 900, height: 620))
+        let boardView = SKView(frame: NSRect(origin: .zero, size: boardScene.size))
+        boardView.presentScene(boardScene)
+        boardScene.controller.game.withState { state in
+            state.players[0].highestBreak = 8
+            state.players[1].highestBreak = 17
+        }
+        boardScene.refresh(force: true)
+        var highest = boardScene.highestBreaksOnScreen
+        check(highest.labels == ["Highest break: 8", "Highest break: 17"],
+              "the scoreboard shows each player's highest break (\(highest.labels))")
+        let plates = boardScene.scoreBoardPlateFrames
+        if highest.frames.count == 2, plates.count == 6 {
+            check(highest.frames[0].maxY <= plates[0].minY
+                    && highest.frames[1].maxY <= plates[5].minY,
+                  "the highest-break labels are below their name plates")
+            check(highest.frames[0].minX >= plates[0].minX
+                    && highest.frames[0].maxX <= plates[0].maxX
+                    && highest.frames[1].minX >= plates[5].minX
+                    && highest.frames[1].maxX <= plates[5].maxX,
+                  "the highest-break labels fit beneath their names at the minimum window width")
+            check(boardScene.minimapPanelOnScreen.maxY <= highest.frames[1].minY,
+                  "the highest-break labels stay clear of the minimap")
+        }
+        boardScene.controller.newFrame(startingPlayer: 0)
+        boardScene.refresh(force: true)
+        highest = boardScene.highestBreaksOnScreen
+        check(highest.labels == ["Highest break: 0", "Highest break: 0"],
+              "a new frame resets both highest-break labels")
+        boardScene.controller.game.withState { $0.players[0].highestBreak = 24 }
+        boardScene.controller.reRack()
+        boardScene.refresh(force: true)
+        check(boardScene.highestBreaksOnScreen.labels == ["Highest break: 0", "Highest break: 0"],
+              "a re-rack resets both highest-break labels")
+
         var clock = 0.0
         var strokes = 0
         var wasRunning = false
@@ -2830,7 +2874,14 @@ enum ComputerOpponent {
             while clock < until {
                 clock += 1.0 / 120.0
                 scene.update(clock)
-                RunLoop.current.run(until: Date().addingTimeInterval(0.003))
+                // Background decisions have a wall-clock budget. Advance the offscreen clock at the
+                // same cadence as the app instead of spinning through simulated seconds faster than
+                // the computer can answer.
+                let frameDuration = 1.0 / 120.0
+                let frameStart = Date()
+                RunLoop.current.run(until: frameStart.addingTimeInterval(frameDuration))
+                let remaining = frameDuration - Date().timeIntervalSince(frameStart)
+                if remaining > 0 { Thread.sleep(forTimeInterval: remaining) }
                 let running = scene.controller.mode == .simulating
                 if running, !wasRunning { strokes += 1 }
                 wasRunning = running
@@ -3061,8 +3112,8 @@ enum ComputerOpponent {
     /// positions with nothing on, every line the ray test verified is played out with the real physics and
     /// what happened to it is counted, along with the speculative shots that follow it in the list.
     static func escapeCheck(options: Options) -> Int32 {
-        let starts = PositionGenerator.positions(count: options.positions, reds: options.reds,
-                                                 seed: options.seed)
+        let starts = generatedPositions(count: options.positions, reds: options.reds,
+                                        seed: options.seed)
         var escapeDecisions = 0
         var verifiedPlayed = 0, verifiedLegal = 0, verifiedPotted = 0
         var guessesPlayed = 0, guessesLegal = 0

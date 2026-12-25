@@ -3584,7 +3584,15 @@ enum Snapshots {
         let board = scene.scoreBoardOnScreen
         print("  \(when):  \(board.frame)")
         print("    the plates: \(board.plates.joined(separator: " | "))")
+        let highest = scene.highestBreaksOnScreen
+        print("    the highest breaks: \(highest.labels.joined(separator: " | "))")
         let frames = scene.scoreBoardPlateFrames
+        if highest.frames.count == 2, frames.count == 6 {
+            let below = highest.frames[0].maxY <= frames[0].minY
+                && highest.frames[1].maxY <= frames[5].minY
+            print("    the highest-break labels are " + (below ? "below" : "NOT below")
+                  + " their name plates")
+        }
         // The plates are laid edge to edge, so a join is where one plate's left edge meets the last
         // one's right edge: anything crossing that line by more than a hair is two plates drawn over
         // each other, and anything stopping short of it is a gap in what should be one bar.

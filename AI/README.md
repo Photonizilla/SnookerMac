@@ -179,12 +179,20 @@ version. The trainers load that version's `.pt` (the architecture's width is rea
 a new version can either start fresh or continue an existing model. Each new version records which one it
 came from.
 
-The **Versions** panel lists them; choose one and press **Deploy the chosen version**. That copies its
-compiled models into `AI/Models/Candidate2.mlmodelc` and `AI/Models/Decider2.mlmodelc` — the files the app
-reads — and records the choice in `AI/Models/deployed.json`. The live version is marked ⚡ in the list. A
-version with both models replaces both; one with only a candidate (or only decisions) replaces only that
-part. Shot-policy versions are not deployable to the game: the Exact network needs the candidate-conditioned
-stroke and the all-decisions model.
+The **Versions** panel lists them; choose one and press **Deploy the chosen version**. Deployment copies
+whichever components the version contains:
+
+- `Model.mlmodelc` → `AI/Models/Candidate2.mlmodelc` (candidate scoring and cue-ball target);
+- `Shooter.mlmodelc` → `AI/Models/Shooter2.mlmodelc` (final stroke controls);
+- `Decider.mlmodelc` → `AI/Models/Decider2.mlmodelc` (administrative decisions).
+
+`AI/Models/deployed.json` records the selected version separately for `candidate`, `shooter` and `decider`.
+Absent components are not removed, so a partial version overlays only the files it contains. The
+three-network player needs compatible Decider, Model and Shooter models together: a Model+Shooter version
+can keep a compatible Decider already deployed, and a Shooter-only version can update an existing Model
+and Decider, but a Model without a compatible Shooter is not enough for the new path. If any required
+model cannot be loaded, the game falls back to the rule-based Exact player. Models trained with a different
+architecture and direct shot-policy versions are not deployable to the game.
 
 ### Throat-focused candidate training
 
@@ -195,8 +203,9 @@ play. The run trains `Model.mlpackage`/`Model.mlmodelc` only, then compiles and 
 under **Start from** to fine-tune an existing Shooter model, or leave Scratch for a fresh one.
 
 Use enough frames: the preset starts at 240 because each focused position produces only a handful of
-candidate rows. A throat version is candidate-only, so deploying it changes the stroke while the current
-decider stays in place. The Versions list shows every saved version without the old six-row height cap.
+candidate rows. A throat version supplies only the Model component: it needs a compatible Shooter and
+Decider to be used by the three-network player, and otherwise the game falls back to Exact. The Versions
+list shows every saved version without the old six-row height cap.
 
 ### The three networks
 
