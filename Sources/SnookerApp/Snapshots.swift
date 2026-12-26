@@ -12,8 +12,16 @@ import simd
 enum Snapshots {
 
     private static let size = CGSize(width: 1280, height: 720)
+    private static var failedChecks = 0
+
+    private static func check(_ condition: @autoclosure () -> Bool, _ description: String) {
+        guard !condition() else { return }
+        failedChecks += 1
+        print("FAILED: \(description)")
+    }
 
     static func run(into directory: URL) -> Int32 {
+        failedChecks = 0
         guard let device = MTLCreateSystemDefaultDevice() else {
             FileHandle.standardError.write(Data("No Metal device available.\n".utf8))
             return 1
@@ -118,7 +126,8 @@ enum Snapshots {
         }
 
         print(written.joined(separator: "\n"))
-        return 0
+        if failedChecks > 0 { print("SNAPSHOTS: \(failedChecks) check(s) failed") }
+        return failedChecks == 0 ? 0 : 1
     }
 
     /// Describes a PNG on disk — exposure and a luminance map — so a screenshot of the running
@@ -3925,34 +3934,49 @@ enum Snapshots {
         return nil
     }
 
-    /// The cursor, while the mouse is the game's: hidden, and **staying** hidden.
-    ///
-    /// One `hide` is not enough, and the probe is here to say what is done about it: the cursor is asked for
-    /// again on every frame the game has the mouse, because a hide can be overtaken by an unhide sent before
-    /// it — the one that went with the last release — and acted on after. The asking is counted, and past a
-    /// few the game gives an older one back, so the count is bounded and never reaches nothing while the
-    /// mouse is captured. Giving the mouse back gives every one of them back.
-    ///
-    /// The probe replaces the cursor itself with its own counter, so the walk hides nobody's pointer.
+    /// A captured mouse must keep its transparent cursor even if AppKit changes the selection or resets
+    /// its hide count. This probe changes the real cursor selection, without hiding anybody's pointer.
     private static func cursorProbe() {
-        let scene = TableScene(size: size)
         print("cursor probe")
+        let view = GameView(frame: NSRect(origin: .zero, size: size))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = view
+        defer {
+            view.hidesThePointer = false
+            NSCursor.arrow.set()
+        }
 
-        // A single frame of the mouse being the game's: one hide asked for, one held.
-        var walk = scene.walkTheCursorBookkeeping(forFrames: 1, givingItBack: false)
-        print("  one frame of play: \(walk.hides) hide asked for, \(walk.held) held — the cursor is hidden")
+        let clearPixels: Bool = {
+            guard let data = GameView.invisibleCursor.image.tiffRepresentation,
+                  let bitmap = NSBitmapImageRep(data: data) else { return false }
+            return (0..<bitmap.pixelsWide).allSatisfy { x in
+                (0..<bitmap.pixelsHigh).allSatisfy { y in
+                    bitmap.colorAt(x: x, y: y)?.alphaComponent == 0
+                }
+            }
+        }()
+        check(clearPixels, "every pixel of the captured cursor is transparent")
 
-        // A long stretch of play: still only the few the game holds in hand, and never none.
-        walk = scene.walkTheCursorBookkeeping(forFrames: 600, givingItBack: false)
-        print("  600 frames of play: \(walk.hides) hides asked for, \(walk.shows) given back as they went, "
-              + "\(walk.held) held — the count is bounded and still not nothing")
-        print("  (after the walk the game holds \(scene.cursorHidesHeld))")
-
-        // And giving the mouse back: every hide the game was holding, given back, so the player has their
-        // cursor again and the count is at nothing for the next capture to start from.
-        let withTheMouseGivenBack = scene.walkTheCursorBookkeeping(forFrames: 600, givingItBack: true)
-        print("  and then the mouse given back: \(withTheMouseGivenBack.held) were held and are given back, "
-              + "\(scene.cursorHidesHeld) still held")
+        view.hidesThePointer = true
+        check(!window.areCursorRectsEnabled, "capture disables the window's cursor rectangles")
+        check(NSCursor.current.image === GameView.invisibleCursor.image,
+              "capture selects the transparent cursor")
+        for frame in 1...600 {
+            // An activation or cursor-rectangle change can restore the arrow and reset AppKit's hide
+            // count behind the game's back. The next frame must still have a transparent cursor.
+            NSCursor.arrow.set()
+            NSCursor.unhide()
+            view.keepThePointerInvisible()
+            check(NSCursor.current.image === GameView.invisibleCursor.image,
+                  "the transparent cursor survives a system reset at frame \(frame)")
+        }
+        view.hidesThePointer = false
+        check(window.areCursorRectsEnabled, "release restores the window's cursor rectangles")
+        check(NSCursor.current.image === NSCursor.arrow.image, "release restores the arrow")
+        view.hidesThePointer = false
+        check(NSCursor.current.image === NSCursor.arrow.image, "repeated release leaves the arrow alone")
+        print("  600 cursor changes and hide-count resets, followed by release")
     }
 
     /// What the game asks the window for, and when.

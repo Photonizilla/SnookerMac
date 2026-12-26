@@ -501,6 +501,63 @@ final class PhysicsTests: XCTestCase {
         }
     }
 
+    /// Four millimetres past the straight face's endpoint, the ball belongs to the jaw's round.
+    /// Clamping the straight segment to that endpoint makes a second, invisible round there with
+    /// a much smaller effective radius. It touches the ball first and gives it the wrong angle.
+    /// The same approach against the jaw and the straight face must agree at this small angle,
+    /// just as it does against the exposed middle of a jaw.
+    func testTheStraightCushionsEndCapDoesNotGetInFrontOfTheJaw() {
+        let reach = Table.jawRadius + Table.cushionRestReach
+        let incident = asin(4 / reach) * 180 / .pi
+        for speed in [1200.0, 3000.0] {
+            guard let jaw = jawBounce(incident: incident, speed: speed),
+                  let cushionAngle = cushionReboundAngle(incident: incident, speed: speed) else {
+                return XCTFail("both the jaw and the cushion must be reached")
+            }
+            XCTAssertEqual(jaw.angle, cushionAngle, accuracy: 2,
+                           "the jaw, not the straight run's end cap, answers at \(speed) mm/s")
+        }
+    }
+
+    /// The whole exposed round is the playing surface, not only its midpoint. Test points along
+    /// each arc, at a gentle pace and at two firm ones, to catch a cutoff near either joint.
+    func testJawArcsAnswerAcrossTheirWholeVisibleSweep() {
+        for pocket in PocketID.allCases {
+            let cut = pocket.cut
+            for jaw in [cut.jaws.0, cut.jaws.1] {
+                let start = atan2(jaw.atTheFace.y - jaw.centre.y, jaw.atTheFace.x - jaw.centre.x)
+                let end = cut.meeting(of: jaw) - jaw.centre
+                let finish = atan2(end.y, end.x)
+                let sweep = atan2(sin(finish - start), cos(finish - start))
+                for fraction in [0.05, 0.25, 0.5, 0.75, 0.95] {
+                    let angle = start + sweep * fraction
+                    let radial = Vec2(cos(angle), sin(angle))
+                    for speed in [200.0, 1200.0, 3000.0] {
+                        let position = jaw.centre + radial * (jaw.radius + Table.cushionRestReach + 8)
+                        var ball = Ball(id: BallID.cue, color: .white, position: position,
+                                        velocity: radial * -speed)
+                        ball.spin = Vec3(-ball.velocity.y / Table.ballRadius,
+                                         ball.velocity.x / Table.ballRadius, 0)
+                        let world = PhysicsWorld(balls: [ball])
+                        var hits = 0
+                        for _ in 0..<192 where hits == 0 {
+                            world.clearEvents()
+                            world.step(dt: 1.0 / 480.0)
+                            hits = world.events.filter {
+                                if case .cushion = $0 { return true }
+                                return false
+                            }.count
+                        }
+                        XCTAssertEqual(hits, 1,
+                                       "\(pocket.rawValue), fraction \(fraction), speed \(speed): one jaw answer")
+                        XCTAssertGreaterThan(world.balls[0].velocity.dot(radial), 0,
+                                             "\(pocket.rawValue): the ball leaves the exposed round")
+                    }
+                }
+            }
+        }
+    }
+
     /// At a corner pocket the rubber jaw and the straight wood throat meet at one tangent point.
     /// Approaching that point along their shared normal must produce one clean answer, not a gap or a
     /// double collision from both colliders.

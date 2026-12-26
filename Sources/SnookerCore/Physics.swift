@@ -1909,8 +1909,10 @@ public final class PhysicsWorld {
         let ab = segmentB - segmentA
         let len2 = ab.lengthSquared
         guard len2 > 0 else { return }
-        var t = (ball.position - segmentA).dot(ab) / len2
-        t = max(0, min(1, t))
+        let t = (ball.position - segmentA).dot(ab) / len2
+        // The face is finite, not a capsule. Its tangent point belongs to the jaw's round;
+        // an end cap here would stand in front of that round and answer with the wrong normal.
+        guard t >= 0, t <= 1 else { return }
         let closest = segmentA + ab * t
         let delta = ball.position - closest
         let distance = delta.length

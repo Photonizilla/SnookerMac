@@ -10,7 +10,7 @@ import QuartzCore
 /// therefore gives the whole window a transparent cursor. Even if the system re-displays the pointer,
 /// what it draws is invisible.
 final class GameView: SKView {
-    private static let invisibleCursor: NSCursor = {
+    static let invisibleCursor: NSCursor = {
         let size = NSSize(width: 16, height: 16)
         let image = NSImage(size: size)
         image.lockFocus()
@@ -24,12 +24,21 @@ final class GameView: SKView {
         didSet {
             guard hidesThePointer != oldValue else { return }
             if hidesThePointer {
-                Self.invisibleCursor.set()
+                window?.disableCursorRects()
+                keepThePointerInvisible()
             } else {
+                window?.enableCursorRects()
                 NSCursor.arrow.set()
             }
             window?.invalidateCursorRects(for: self)
         }
+    }
+
+    /// AppKit may select another cursor after a resize or activation change. Reassert the transparent
+    /// image rather than altering the process-wide hide count, which the system can reset independently.
+    func keepThePointerInvisible() {
+        guard hidesThePointer else { return }
+        Self.invisibleCursor.set()
     }
 
     override func resetCursorRects() {
@@ -41,7 +50,7 @@ final class GameView: SKView {
 
     override func cursorUpdate(with event: NSEvent) {
         if hidesThePointer {
-            Self.invisibleCursor.set()
+            keepThePointerInvisible()
         } else {
             super.cursorUpdate(with: event)
         }
@@ -701,10 +710,7 @@ final class TableScene: SKScene {
     }
 
     deinit {
-        // The pointer is the whole machine's, not the game's: whatever else happens, it is reconnected
-        // and shown on the way out.
-        CGAssociateMouseAndMouseCursorPosition(1)      // _CGCursorIsVisible-ish: `boolean_t`, 1 is on
-        NSCursor.unhide()
+        giveTheMouseBack()
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
@@ -2417,7 +2423,7 @@ final class TableScene: SKScene {
     /// Whether the pointer is hidden now, with the mouse uncoupled from it — which is the state the
     /// window's own business: it is set by `keepTheMouseAsTheGames`, and only while there is a window for
     /// the mouse's movements to be reported to.
-    private var pointerIsHidden = false
+    private var pointerIsCaptured = false
 
     /// Where the player's pointer was when the game took the mouse, to give it back where they left it.
     private var thePlaceToGiveThePointerBack: CGPoint?
@@ -2447,15 +2453,12 @@ final class TableScene: SKScene {
     /// Takes the mouse for the game, or gives it back, as the game's need for it and the player's own
     /// asking change: `theGameWantsTheMouse` and `thePlayerWantsThePointer`.
     ///
-    /// Capturing is three things together: the pointer is **uncoupled** from the mouse
-    /// (`CGAssociateMouseAndMouseCursorPosition(false)`), so that moving the mouse does not move the
-    /// pointer at all and the screen's edges never come into it; the pointer is **hidden**, and asked to be
-    /// hidden again on every frame the game has the mouse (see `keepTheCursorOutOfTheWay`), because one
-    /// hide can be undone after the event by an older unhide or by the system; and it is put in the middle
-    /// of the window and left there, since nothing is going to move it and it is the window's events the
-    /// mouse's movements are reported to. The mouse's own movement — the event's deltas — is then the whole
-    /// of the control: no edge to run into, no clamp, nothing to recentre, and no pointer in the way of the
-    /// view.
+    /// Capturing uncouples the pointer from the mouse
+    /// (`CGAssociateMouseAndMouseCursorPosition(false)`), disables cursor rectangles, and selects a
+    /// transparent cursor. The transparent cursor is reasserted every frame because AppKit can change
+    /// its selection after a resize or activation change. The pointer is warped to the window's middle
+    /// so that its movement events continue to reach this window. The mouse's own movement — the event's
+    /// deltas — is then the whole of the control: no screen edge and no pointer in the view.
     ///
     /// Giving it back reconnects the pointer, shows it, and puts it back where the player left it. That
     /// happens whenever the game stops wanting the mouse or the player asks for the pointer, and the
@@ -2464,12 +2467,8 @@ final class TableScene: SKScene {
     private func keepTheMouseAsTheGames() {
         guard let view, let window = view.window else { return }
         let hide = theMouseIsTheGames && window.isKeyWindow && NSApp.isActive
-        // The cursor is kept out of the way for as long as the mouse is the game's, and not only at the
-        // moment it is taken: the one hide a capture asks for can be undone afterwards by the unhide that
-        // went with the last release arriving late, and a cursor left standing in the middle of the screen
-        // with the mouse still captured is the one thing the capture is there to prevent.
-        if hide { keepTheCursorOutOfTheWay() }
-        guard hide != pointerIsHidden else { return }
+        if hide { (view as? GameView)?.keepThePointerInvisible() }
+        guard hide != pointerIsCaptured else { return }
         guard hide else { giveTheMouseBack(); return }
         thePlaceToGiveThePointerBack = NSEvent.mouseLocation
         CGAssociateMouseAndMouseCursorPosition(0)  // off: the pointer stops following the mouse
@@ -2480,83 +2479,19 @@ final class TableScene: SKScene {
         let middle = CGPoint(x: size.width / 2, y: size.height / 2)
         CGWarpMouseCursorPosition(window.convertPoint(toScreen: view.convert(middle, to: nil)))
         ignoreTheNextMovement = true
-        pointerIsHidden = true
+        pointerIsCaptured = true
     }
-
-    /// How many hides of the cursor the game holds while the mouse is its own. It only ever needs the one,
-    /// and it keeps a few in hand: a hide can be undone behind the game's back — by the unhide that went
-    /// with the last release, or by the system resetting the count when the app stops being the frontmost
-    /// one — and nothing can be asked whether that has happened. See `keepTheCursorOutOfTheWay`.
-    private static let hidesOfTheCursorToHold = 4
-    /// How many of them are being held just now.
-    private var hidesOfTheCursorTheGameHolds = 0
-
-    /// How the game asks for the cursor to be hidden or shown. It is a function so that the offscreen probe
-    /// can walk the bookkeeping without a cursor of its own — and so that a harness, which is nobody's
-    /// window, never hides the cursor of whoever is running it.
-    var askForTheCursor: (Bool) -> Void = { hide in
-        if hide { NSCursor.hide() } else { NSCursor.unhide() }
-    }
-
-    /// Takes the cursor away for this frame, for as long as the mouse is the game's.
-    ///
-    /// Asking again on every frame is what makes the hiding stick: a hide can be overtaken by an unhide that
-    /// was sent before it and acted on after, and asking again puts a newer hide on top of it. Each one is
-    /// counted, and past the few the game holds at once each new hide is answered by giving an older one
-    /// back — which brings the count down by one without ever bringing it to nothing, so the cursor is
-    /// hidden the whole time it is wanted hidden and the two sides of the count still balance: every hide
-    /// the game is holding is given back when the mouse is.
-    private func keepTheCursorOutOfTheWay() {
-        askForTheCursor(true)
-        hidesOfTheCursorTheGameHolds += 1
-        if hidesOfTheCursorTheGameHolds > TableScene.hidesOfTheCursorToHold {
-            askForTheCursor(false)
-            hidesOfTheCursorTheGameHolds -= 1
-        }
-    }
-
-    /// Gives the cursor back: every hide the game is holding, and no more.
-    private func giveTheCursorBack() {
-        while hidesOfTheCursorTheGameHolds > 0 {
-            askForTheCursor(false)
-            hidesOfTheCursorTheGameHolds -= 1
-        }
-    }
-
-    /// Walks the cursor's bookkeeping for the offscreen probe: `frames` of the mouse being the game's, and
-    /// then the cursor given back. Returns what was asked for and what is still being held. The arithmetic
-    /// is the part that can go wrong — a count that drifts shows the cursor while the mouse is captured, or
-    /// leaves it hidden after the mouse is given back — and it can be walked through with no cursor in
-    /// sight, since `askForTheCursor` is what the probe replaces.
-    @discardableResult
-    func walkTheCursorBookkeeping(forFrames frames: Int,
-                                  givingItBack: Bool) -> (hides: Int, shows: Int, held: Int) {
-        var hides = 0, shows = 0
-        let theRealThing = askForTheCursor
-        askForTheCursor = { hide in if hide { hides += 1 } else { shows += 1 } }
-        defer { askForTheCursor = theRealThing }
-        // The probe starts from nothing held: whatever the last run left, it is not this run's business.
-        hidesOfTheCursorTheGameHolds = 0
-        for _ in 0..<frames { keepTheCursorOutOfTheWay() }
-        let heldWhilePlaying = hidesOfTheCursorTheGameHolds
-        if givingItBack { giveTheCursorBack() }
-        return (hides, shows, heldWhilePlaying)
-    }
-
-    /// How many hides of the cursor the game is holding now, for the offscreen probe.
-    var cursorHidesHeld: Int { hidesOfTheCursorTheGameHolds }
 
     /// Reconnects the pointer, shows it and puts it back where the player left it.
     private func giveTheMouseBack() {
-        guard pointerIsHidden else { return }
+        guard pointerIsCaptured else { return }
         CGAssociateMouseAndMouseCursorPosition(1)      // on: the pointer follows the mouse again
         if let place = thePlaceToGiveThePointerBack {
             CGWarpMouseCursorPosition(place)
             thePlaceToGiveThePointerBack = nil
             ignoreTheNextMovement = true
         }
-        giveTheCursorBack()
-        pointerIsHidden = false
+        pointerIsCaptured = false
         (view as? GameView)?.hidesThePointer = false
     }
 

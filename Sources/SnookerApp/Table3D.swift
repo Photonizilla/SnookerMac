@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import CoreImage
 import Metal
 import SceneKit
@@ -536,6 +540,27 @@ final class Table3D {
     /// What the camera is looking at, after the last update. Kept so the snapshot harness can
     /// project scene points onto the rendered image.
     private var gazePoint3 = simd_float3(1, 0, 0)
+    private var overhead = false
+    private var savedPlayerCamera: (transform: simd_float4x4, fieldOfView: CGFloat,
+                                   gaze: simd_float3, fixtures: [Bool])?
+
+    func useOverhead(_ enabled: Bool) {
+        guard enabled != overhead else { return }
+        overhead = enabled
+        if enabled {
+            savedPlayerCamera = (cameraNode.simdTransform, cameraNode.camera?.fieldOfView ?? 50,
+                                 gazePoint3, fixtureNodes.map(\.isHidden))
+            pointOverheadCamera()
+            for fixture in fixtureNodes { fixture.isHidden = true }
+        } else if let saved = savedPlayerCamera {
+            cameraNode.simdTransform = saved.transform
+            cameraNode.camera?.fieldOfView = saved.fieldOfView
+            gazePoint3 = saved.gaze
+            for (fixture, hidden) in zip(fixtureNodes, saved.fixtures) { fixture.isHidden = hidden }
+            savedPlayerCamera = nil
+        }
+    }
+
     /// The camera's orientation after the last update. The walking probe uses this to verify that
     /// translating the player never turns their view.
     var cameraOrientation: simd_quatf { cameraNode.simdOrientation }
@@ -559,15 +584,22 @@ final class Table3D {
         buildAimingAids()
         buildCamera()
 
-        if let view {
-            view.scene = scene
-            view.pointOfView = cameraNode
-            view.backgroundColor = scene.background.contents as? NSColor ?? .black
-            view.antialiasingMode = Table3D.antialiasing
-            view.preferredFramesPerSecond = 120
-            view.isPlaying = true
-            view.allowsCameraControl = false
-        }
+        if let view { attach(to: view) }
+    }
+
+    func attach(to view: SCNView) {
+        self.view = view
+        view.scene = scene
+        view.pointOfView = cameraNode
+        view.backgroundColor = scene.background.contents as? NSColor ?? .black
+        view.antialiasingMode = Table3D.antialiasing
+        #if os(macOS)
+        view.preferredFramesPerSecond = 120
+        #else
+        view.preferredFramesPerSecond = 60
+        #endif
+        view.isPlaying = true
+        view.allowsCameraControl = false
     }
 
     /// How the table is antialiased, on the view and in the offscreen renders alike: 4× multisampling.
@@ -2314,7 +2346,7 @@ final class Table3D {
             property.wrapS = .repeat
             property.wrapT = .repeat
             property.contentsTransform = SCNMatrix4MakeScale(
-                CGFloat(Furniture.carpetTilesAlong), CGFloat(Furniture.carpetTilesAcross), 1
+                SCNFloat(Furniture.carpetTilesAlong), SCNFloat(Furniture.carpetTilesAcross), 1
             )
             property.mipFilter = .linear
         }
@@ -2480,9 +2512,7 @@ final class Table3D {
                 }
             }
         }
-        let image = NSImage(size: NSSize(width: side, height: side))
-        if let bitmap { image.addRepresentation(bitmap) }
-        return image
+        return platformImage(width: side, height: side, bitmap: bitmap)
     }
 
     // MARK: - The table's shadow, and the carpet it falls on
@@ -2539,9 +2569,7 @@ final class Table3D {
                 }
             }
         }
-        let image = NSImage(size: NSSize(width: side, height: side))
-        if let bitmap { image.addRepresentation(bitmap) }
-        return image
+        return platformImage(width: side, height: side, bitmap: bitmap)
     }
 
     /// The same image with the colour taken out of it, every pixel set to its own brightness. Used on the
@@ -2561,7 +2589,7 @@ final class Table3D {
         let greyed = source.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0])
         let context = CIContext(options: nil)
         guard let cg = context.createCGImage(greyed, from: greyed.extent) else { return image }
-        return NSImage(cgImage: cg, size: image.size)
+        return platformImage(cgImage: cg, matching: image)
     }
 
     /// The shape's own smoothstep, so the penumbra has no edge to it.
@@ -2693,7 +2721,7 @@ final class Table3D {
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB, bytesPerRow: bytesPerRow, bitsPerPixel: 32
         ), let data = rep.bitmapData else {
-            return NSImage(size: NSSize(width: side, height: side))
+            return platformImage(width: side, height: side, bitmap: nil)
         }
 
         /// How far round the shaft `u` is from `at`, the short way — so a line that runs over the seam
@@ -2797,9 +2825,7 @@ final class Table3D {
                 data[index + 3] = 255
             }
         }
-        let image = NSImage(size: NSSize(width: side, height: side))
-        image.addRepresentation(rep)
-        return image
+        return platformImage(width: side, height: side, bitmap: rep)
     }
 
     /// The cue's tip, as the leather it is: **green at the crown**, going down the leather to a dark grey
@@ -2818,7 +2844,7 @@ final class Table3D {
             bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
             colorSpaceName: .deviceRGB, bytesPerRow: bytesPerRow, bitsPerPixel: 32
         ), let data = rep.bitmapData else {
-            return NSImage(size: NSSize(width: side, height: side))
+            return platformImage(width: side, height: side, bitmap: nil)
         }
         // The two ends of the leather. The tip's own length of the cue carries the crown's colour, so
         // anything that wants one colour for the tip wants this one.
@@ -2839,9 +2865,7 @@ final class Table3D {
                 data[index + 3] = 255
             }
         }
-        let image = NSImage(size: NSSize(width: side, height: side))
-        image.addRepresentation(rep)
-        return image
+        return platformImage(width: side, height: side, bitmap: rep)
     }
 
     private func buildCue() {
@@ -3284,15 +3308,6 @@ final class Table3D {
         ]
 
         let side = environmentFaceSize
-        // The six faces are drawn into a bitmap of our own rather than into a focused image: drawing
-        // through `lockFocus` in a process with no window sometimes comes out blank, and a blank
-        // capture is a ball with nothing to reflect.
-        guard let strip = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: side * faces.count, pixelsHigh: side,
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-            colorSpaceName: .deviceRGB, bytesPerRow: side * faces.count * 4, bitsPerPixel: 32
-        ), let context = NSGraphicsContext(bitmapImageRep: strip) else { return nil }
-
         // Render one frame before the capture, so that the lights' shadow maps have been built. Taken
         // cold, the capture can come out with no shadows in it at all, and then the reflections vary
         // from one run to the next.
@@ -3302,22 +3317,15 @@ final class Table3D {
         _ = renderer.snapshot(atTime: 0, with: CGSize(width: side, height: side), antialiasingMode: .none)
 
         var rendered: [NSImage] = []
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = context
-        for (index, face) in faces.enumerated() {
+        for face in faces {
             node.look(at: SCNVector3(position + face.direction),
                       up: SCNVector3(face.up),
                       localFront: SCNVector3(0, 0, -1))
-            let image = renderer.snapshot(atTime: 0,
-                                          with: CGSize(width: side, height: side),
-                                          antialiasingMode: .none)
-            image.draw(in: NSRect(x: index * side, y: 0, width: side, height: side))
-            rendered.append(image)
+            rendered.append(renderer.snapshot(atTime: 0,
+                                              with: CGSize(width: side, height: side),
+                                              antialiasingMode: .none))
         }
-        NSGraphicsContext.restoreGraphicsState()
-
-        let stripImage = NSImage(size: NSSize(width: side * faces.count, height: side))
-        stripImage.addRepresentation(strip)
+        guard let stripImage = platformImageStrip(images: rendered, side: side) else { return nil }
         return Surroundings(faces: rendered, strip: stripImage)
     }
 
@@ -3615,8 +3623,10 @@ final class Table3D {
         // The aim line and the ghost belong to the cue: with it put away the player is only walking, and
         // there is no shot lined up to draw.
         updateAimingAids(with: driver, aiming: aiming && driver.cueHandling == .laid)
-        updateCamera(with: driver, aiming: aiming, cueBallOnTable: cueBallOnTable, dt: step,
-                     watching: watching, lookYaw: lookYaw)
+        if !overhead {
+            updateCamera(with: driver, aiming: aiming, cueBallOnTable: cueBallOnTable, dt: step,
+                         watching: watching, lookYaw: lookYaw)
+        }
 
         // A ball on its way into a pocket is fading, and a fade is drawn by the renderer rather than by
         // anything here: it counts as moving until it is done.
@@ -4100,15 +4110,19 @@ final class Table3D {
     ///
     /// The fixture goes with it: from straight above, the plates and the four lamps stand between the
     /// camera and the cloth, and a look at the furniture is a look at the furniture. Their lights stay.
-    func withOverheadCamera<T>(_ body: () throws -> T) rethrows -> T {
-        let transform = cameraNode.simdTransform
-        let fov = cameraNode.camera?.fieldOfView ?? 50
-        let gaze = gazePoint3
+    private func pointOverheadCamera() {
         // Straight down, with the engine's x to the right and its y up, as in the top-down view.
         cameraNode.simdPosition = simd_float3(0, 4.4, 0)
         gazePoint3 = simd_float3(0, 0, 0)
         cameraNode.look(at: SCNVector3(0, 0, 0), up: SCNVector3(0, 0, -1), localFront: SCNVector3(0, 0, -1))
         cameraNode.camera?.fieldOfView = 34
+    }
+
+    func withOverheadCamera<T>(_ body: () throws -> T) rethrows -> T {
+        let transform = cameraNode.simdTransform
+        let fov = cameraNode.camera?.fieldOfView ?? 50
+        let gaze = gazePoint3
+        pointOverheadCamera()
         let fixturesWereHidden = fixtureNodes.map(\.isHidden)
         for fixture in fixtureNodes { fixture.isHidden = true }
         defer {

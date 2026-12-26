@@ -17,7 +17,7 @@ Open **`Snooker.xcodeproj`**. Three targets:
 |---|---|---|
 | `SnookerCore` | macOS framework | the game logic: vectors, table, physics, rules, frame driver, player camera |
 | `Snooker` | macOS app | the window, the SpriteKit HUD and the SceneKit table; links and embeds `SnookerCore` |
-| `SnookerCoreTests` | unit test bundle | the 319 tests, linked against `SnookerCore` |
+| `SnookerCoreTests` | unit test bundle | the 321 tests, linked against `SnookerCore` |
 
 Press **Run** (`Cmd+R`) to build and launch, **Test** (`Cmd+U`) to run the suite. The
 `Snooker` scheme is shared, so it works from a fresh checkout.
@@ -130,13 +130,12 @@ half a second of animation. Learning the sign from across that is how the contro
 down, or back to front; the sign is a property of the device, so once the two are known they stay
 known, and nothing a resize throws at them can turn them round.
 
-The cursor is taken away by **asking again on every frame** the mouse is the game's, rather than once
-at the capture: a hide can be overtaken by the unhide that went with the last release, arriving late,
-and a cursor left standing in the middle of the window with the mouse still captured is the very
-thing the capture is there to prevent. The asking is counted, and past the few the game keeps in hand
-each new hide is answered by giving an older one back — so the count stays bounded and never reaches
-nothing while the mouse is captured — and giving the mouse back gives every one of them back, so the
-player has their cursor again.
+Capture disables the window's cursor rectangles and selects a **transparent cursor**, which is
+reasserted on every frame so that a resize or activation change cannot leave an arrow over the table.
+The game does not alter AppKit's shared hide count, which the system can reset independently. Giving
+the mouse back reconnects the pointer, restores the arrow and cursor rectangles, and returns it to its
+previous place. The snapshot harness checks the transparent cursor's pixels, 600 cursor-selection and
+hide-count resets, and restoration on release.
 
 Two keys take the mouse off the aim for as long as they are held, so that lining the shot up and
 playing it are separate jobs:
@@ -1353,9 +1352,12 @@ owns the authoritative ball layout (positions and spotting).
   round the jaw's own 50 mm round, so a ball meets a jaw's nose above its equator exactly as it
   meets a run's and the whole collision above is shared — restitution, friction, the run taken off,
   the grip and the lift. The collider is only the visible arc, from the cushion tangent to the
-  throat or hole tangent; the unused back of the mathematical circle is not solid, and neither
-  end of a throat is a rounded capsule beyond the surface drawn there. A ball fired at a jaw at 30° comes off at the angle the straight cushion
-  gives it, to within a degree, and comes away turning rather than merely reflected. A ball's centre
+  throat or hole tangent; the unused back of the mathematical circle is not solid. Neither the
+  straight cushion nor a throat has a rounded end cap beyond the surface drawn there: at the
+  cushion tangent, the jaw owns the rounded transition, so an invisible cap cannot touch the ball
+  first and turn it off the wrong normal. A ball fired at a jaw at 30° comes off at the angle the
+  straight cushion gives it, to within a degree, and comes away turning rather than merely
+  reflected. A ball's centre
   has to pass into the pocket — through the mouth into the passage, or into the hole — before it is
   potted: a ball
   running along a cushion drops in a corner pocket, where the mouth is across its path, but

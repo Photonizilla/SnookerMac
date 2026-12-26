@@ -16,6 +16,7 @@
 		1A2B3C4D5E6F000000000060 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000020 /* main.swift */; };
 		1A2B3C4D5E6F000000000061 /* TableScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000021 /* TableScene.swift */; };
 		1A2B3C4D5E6F000000000062 /* Table3D.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000022 /* Table3D.swift */; };
+		1A2B3C4D5E6F00000000006F /* Table3DPlatform.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F00000000002F /* Table3DPlatform.swift */; };
 		1A2B3C4D5E6F000000000063 /* Snapshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000023 /* Snapshots.swift */; };
 		1A2B3C4D5E6F000000000064 /* GameAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000024 /* GameAudio.swift */; };
 		1A2B3C4D5E6F000000000065 /* ball-ball.flac in Resources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F000000000025 /* ball-ball.flac */; };
@@ -108,6 +109,7 @@
 		1A2B3C4D5E6F000000000020 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F000000000021 /* TableScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TableScene.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F000000000022 /* Table3D.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Table3D.swift; sourceTree = "<group>"; };
+		1A2B3C4D5E6F00000000002F /* Table3DPlatform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Table3DPlatform.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F000000000023 /* Snapshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Snapshots.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F000000000024 /* GameAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameAudio.swift; sourceTree = "<group>"; };
 		1A2B3C4D5E6F000000000025 /* ball-ball.flac */ = {isa = PBXFileReference; lastKnownFileType = audio.flac; path = "ball-ball.flac"; sourceTree = "<group>"; };
@@ -196,6 +198,7 @@
 				1A2B3C4D5E6F000000000020 /* main.swift */,
 				1A2B3C4D5E6F000000000021 /* TableScene.swift */,
 				1A2B3C4D5E6F000000000022 /* Table3D.swift */,
+				1A2B3C4D5E6F00000000002F /* Table3DPlatform.swift */,
 				1A2B3C4D5E6F000000000023 /* Snapshots.swift */,
 				1A2B3C4D5E6F000000000024 /* GameAudio.swift */,
 				1A2B3C4D5E6F00000000001A /* ComputerOpponent.swift */,
@@ -369,6 +372,7 @@
 				1A2B3C4D5E6F000000000060 /* main.swift in Sources */,
 				1A2B3C4D5E6F000000000061 /* TableScene.swift in Sources */,
 				1A2B3C4D5E6F000000000062 /* Table3D.swift in Sources */,
+				1A2B3C4D5E6F00000000006F /* Table3DPlatform.swift in Sources */,
 				1A2B3C4D5E6F000000000063 /* Snapshots.swift in Sources */,
 				1A2B3C4D5E6F000000000064 /* GameAudio.swift in Sources */,
 				1A2B3C4D5E6F00000000006B /* ComputerOpponent.swift in Sources */,
