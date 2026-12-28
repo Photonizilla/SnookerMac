@@ -3008,6 +3008,8 @@ enum ComputerOpponent {
         }
         check(thePlayerBreaks, "a game against the computer can be found with the player breaking")
         if thePlayerBreaks {
+            let table = Table3D()
+            scene.table3D = table
             _ = scene.controller.placeCueBall(at: Vec2(600, Table.centreY))
             step(1)
             check(!scene.controller.isWatching, "the player is not watching when it is their own turn")
@@ -3015,6 +3017,83 @@ enum ComputerOpponent {
             scene.steer(at: CGPoint(x: 400, y: 400), moved: CGPoint(x: 60, y: 0), flags: [])
             check(scene.controller.aimAngle != aim,
                   "on the player's own turn the mouse steers the cue again")
+
+            // One Red in the open, on a fixed line clear of every colour and pocket, makes a legal miss
+            // without a pot or a foul-and-miss question. Both turns are handed over by actual strokes.
+            let humanAim = 0.9
+            scene.controller.turnTheAim(by: humanAim - scene.controller.aimAngle)
+            let cueAt = Vec2(600, Table.centreY)
+            scene.controller.game.withState { state in
+                state.ballsOnTable.subtract(BallID.firstRed...BallID.lastRed)
+                state.ballsOnTable.insert(BallID.firstRed)
+                state.redsRemaining = 1
+                state.ballOn = .red
+                state.nominatedColour = nil
+                state.pending = nil
+                state.ballPositions[BallID.cue] = cueAt
+                state.ballPositions[BallID.firstRed] = cueAt
+                    + Vec2(cos(humanAim), sin(humanAim)) * 700
+            }
+            scene.controller.load(scene.controller.game.state)
+            step(0.05)
+            func angleApart(_ a: Double, _ b: Double) -> Double {
+                abs(atan2(sin(a - b), cos(a - b)))
+            }
+            let humanHeading = table.cameraYaw ?? humanAim
+            let aimingAtRed: Bool
+            if case .ball(let id)? = scene.controller.predictedFirstContact()?.contact {
+                aimingAtRed = id == BallID.firstRed
+            } else {
+                aimingAtRed = false
+            }
+            check(aimingAtRed, "the handoff fixture's line reaches the Red before any other ball")
+            let strokesBeforeTheMiss = strokes
+            Shot(angle: humanAim, power: 0.18).play(on: scene.controller)
+            for _ in 0..<800 where !scene.controller.isWatching { step(0.05) }
+            check(strokes > strokesBeforeTheMiss && scene.controller.isWatching,
+                  "the human's legal miss hands the table to the computer")
+            check(scene.controller.lastStroke?.firstContacts == [BallID.firstRed]
+                    && scene.controller.lastResult?.foul == nil,
+                  "the handoff follows a legal contact, not a replayed foul and a miss "
+                    + "(contacts \(scene.controller.lastStroke?.firstContacts ?? []), "
+                    + "potted \(scene.controller.lastStroke?.potted ?? []), "
+                    + "foul \(String(describing: scene.controller.lastResult?.foul)))")
+            check(angleApart(table.cameraYaw ?? .infinity, humanHeading) < 1e-9,
+                  "the human-to-computer handoff keeps the rendered heading")
+
+            scene.steer(at: CGPoint(x: 400, y: 400), moved: CGPoint(x: -160, y: 0), flags: [])
+            step(0.05)
+            let spectatorHeading = scene.watchingYaw
+            check(angleApart(spectatorHeading, humanHeading) > 0.1,
+                  "the spectator deliberately turns before the computer plays")
+            let strokesBeforeTheComputer = strokes
+            var computerPlayed = false
+            var computerAimedElsewhere = false
+            var spectatorHeadingHeld = true
+            for _ in 0..<2400 {
+                step(0.05)
+                if scene.controller.isWatching {
+                    spectatorHeadingHeld = spectatorHeadingHeld
+                        && angleApart(table.cameraYaw ?? .infinity, spectatorHeading) < 1e-9
+                    computerAimedElsewhere = computerAimedElsewhere
+                        || angleApart(scene.controller.aimAngle, spectatorHeading) > 0.1
+                }
+                if strokes > strokesBeforeTheComputer { computerPlayed = true }
+                if computerPlayed, !scene.controller.isWatching, !scene.controller.ballsAreFalling {
+                    break
+                }
+            }
+            check(computerPlayed && computerAimedElsewhere,
+                  "the computer really strikes, on a line different from the spectator's")
+            check(spectatorHeadingHeld,
+                  "the computer's cue and any in-hand framing never turn the spectator's camera")
+            check(!scene.controller.isWatching
+                    && angleApart(table.cameraYaw ?? .infinity, spectatorHeading) < 1e-9,
+                  "the computer-to-human handoff keeps the spectator's rendered heading")
+            let returnedAim = scene.controller.aimAngle
+            scene.steer(at: CGPoint(x: 400, y: 400), moved: CGPoint(x: 60, y: 0), flags: [])
+            check(scene.controller.aimAngle != returnedAim,
+                  "deliberate mouse aiming still works after the handoff")
         }
 
         for what in trouble { print("⚠️ \(what)") }

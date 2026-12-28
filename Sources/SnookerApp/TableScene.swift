@@ -661,7 +661,8 @@ final class TableScene: SKScene {
 
     /// Which way the **watcher's own head** is turned, while the computer is at the table: the aim belongs
     /// to the computer's cue and looking about is not the same thing as steering it. It is taken up from
-    /// the aim the moment the computer's turn begins, so that the view does not jump.
+    /// the camera when the computer's turn begins, and becomes the player's aim when their turn resumes,
+    /// so neither handoff turns the view.
     private(set) var watchingYaw: Double = 0
     /// How far the mouse has moved the cue so far this frame, waiting for the frame loop to apply it.
     /// The cue is moved once a frame rather than once an event so that its speed — which is the
@@ -2869,15 +2870,22 @@ final class TableScene: SKScene {
         lastUpdateTime = currentTime
 
         applyWalking(dt: dt)
-        // Whose turn it is decides whether the mouse is the player's own head or the cue's. While the
-        // computer is at the table the player is only watching — and the moment that begins, the watcher
-        // keeps the heading the human was already looking along. Do not read `controller.aimAngle`
-        // here: the computer may already have replaced it with its chosen shot before its first frame.
+        // Whose turn it is decides whether the mouse is the player's own head or the cue's. Both handoffs
+        // keep the heading the player was already looking along. On the way into watching, do not read
+        // `controller.aimAngle` when the camera is available: the computer may already have replaced it
+        // with its chosen shot. On the way back, the watcher's heading replaces the computer's last aim
+        // before the camera is updated; only a game with a human seat has this second handoff.
         let watching = theComputerIsAtTheTable
         if watching, !controller.isWatching {
             watchingYaw = viewMode == .firstPerson
                 ? (table3D?.cameraYaw ?? controller.aimAngle)
                 : controller.aimAngle
+        } else if !watching, controller.isWatching, computers.count == 1 {
+            // Restore the view while still watching, so this cannot answer a colour question for the
+            // incoming player. Their next deliberate aim can make the nomination instead.
+            controller.aimAngle = viewMode == .firstPerson
+                ? (table3D?.cameraYaw ?? watchingYaw)
+                : watchingYaw
         }
         controller.isWatching = watching
         controller.updateCharge(at: CACurrentMediaTime())

@@ -58,7 +58,7 @@ universal: arm64 and x86_64.
 | Full screen | `F` — the window fills the screen, and `F` again brings it back. The View menu's **Full Screen** is the same switch. The picture re-lays itself out to whatever size the screen is |
 | Walk about | `C` puts the cue away — and lays it on the table again. With the cue **away** the player is only walking about: the **arrow keys** walk them, up and down along the way they are looking and left and right across it, the mouse looks about, and their body is kept clear of the table however hard they walk at it. Hold **`Z`** and the mouse walks them instead — forward and back along the way they are facing, and across it, the look left alone — as far as the hand moves. That works **while the balls run** too: stand up from the shot (release `S`), put the cue away, and you are free to walk around and watch the balls from wherever you like. With the cue **laid** the player stands by the cue and the mouse swings the camera round it, as before |
 | Eye level | `2` standing at the table (the default), `3` raised (`1` stands you up too; the View menu's **Eye Level: On the Shot** is `⌘1`). Getting down over the shot is not a key: hold `S`, or a charge, and the player bends down to the ball. Hold `X` to duck the eye down over the cloth — 150 mm above the bed — and let go to come back up |
-| Watching the computer | While the computer is at the table the mouse is the **player's own head** and not the cue's: move it to look about, hold **`Z`** to walk about the table, hold **`X`** to duck down over the cloth — and the computer plays its shot meanwhile, with its cue left exactly where it put it. The view comes back to the cue the moment it is the player's turn. Nothing of the player's is live while the computer plays — `S`, `E`, `B`, `C` and a click do nothing — because the cue in play is not theirs |
+| Watching the computer | While the computer is at the table the mouse is the **player's own head** and not the cue's: move it to look about, hold **`Z`** to walk about the table, hold **`X`** to duck down over the cloth — and the computer plays its shot meanwhile, with its cue left exactly where it put it. The player's heading is kept across both handoffs: the computer's aim does not move it, and the player's own aim takes it up again on returning to the table. This also holds while the computer places the cue ball; the usual standing view of the D applies when it is the player who is placing it. Nothing of the player's is live while the computer plays — `S`, `E`, `B`, `C` and a click do nothing — because the cue in play is not theirs |
 | Fine aim | Arrow keys (with the cue laid, or down on the shot; with it put away they walk instead), or hold `Shift` and move the mouse |
 | Fine spin | Hold `Shift` with `E` for a quarter of the travel |
 | Fine aim while down | Hold `Shift` with `S`: the mouse goes back to the aim, at the fine setting — across to turn, up and down to raise and lower the gaze — while the cue stays where it was drawn |
@@ -992,7 +992,7 @@ Sources/SnookerApp/           app target: the Mac app
   Snapshots.swift             offscreen renders and text reports, for checking the 3D view
   ComputerOpponent.swift      the headless harness: playing frames, timing them, probing them
   LearnedValue.swift          Core ML loading for the decision, value and Shooter-target models
-Tests/SnookerCoreTests/       test target: 319 tests (95 rules, 81 physics, 73 end-to-end, 13 camera,
+Tests/SnookerCoreTests/       test target: 322 tests (95 rules, 83 physics, 74 end-to-end, 13 camera,
                               57 computer player)
 AI/                           decision, value and Shooter-model training, conversion and measurement
 Scripts/build-app.sh          optional command-line build that assembles build/Snooker.app
@@ -1671,8 +1671,9 @@ question comes up where the game stood, neither computer plays, and **Carry on**
 And while either kind of computer plays the player is free to **watch it from wherever they like**: the
 mouse is their own head rather than the cue's — look about with it, hold **`Z`** to walk about the table,
 hold **`X`** to duck down over the cloth — and the computer's cue stays exactly where the computer left it
-and strikes in its own time. Taking that up steps the player's feet back out of the table's own clearance,
-which is what the walk needs before it will move at all.
+and strikes in its own time. The same heading survives both turn handoffs; neither the computer's cue line
+nor its placement of a ball in hand turns the spectator's camera. Taking that up steps the player's feet
+back out of the table's own clearance, which is what the walk needs before it will move at all.
 
 While it is the computer's turn the mouse does not steer anything: the cue is put on the line it has
 chosen, the tip on the ball, and the stroke follows a moment later, so it is seen to get down and play
@@ -1751,7 +1752,7 @@ the search, the physics and the rules are untouched either way.
 xcodebuild -project Snooker.xcodeproj -scheme Snooker -destination 'platform=macOS' test
 ```
 
-or press `Cmd+U` in Xcode. 319 tests: the rules tests build situations directly (for example
+or press `Cmd+U` in Xcode. 322 tests: the rules tests build situations directly (for example
 "Black is the only ball left, so the first pot ends the frame"), the end-to-end tests place
 the cue ball, aim, shoot, run the simulation and check the adjudication, the camera tests
 check where the player's eye ends up and where it is looking, and the computer player's

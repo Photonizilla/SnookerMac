@@ -2207,12 +2207,13 @@ public final class FrameDriver {
     /// Only a colour **on the table** that is the **first thing the cue ball would meet** is taken, which
     /// is the ball on of a stroke aimed that way. A cue pointed at a cushion, or at a Red, nominates
     /// nothing and leaves the last nomination standing — and nothing is taken while another question is on
-    /// the screen, or mid-stroke, when the ball on for the stroke just played is settled.
+    /// the screen, or mid-stroke, when the ball on for the stroke just played is settled. A watcher's head
+    /// is not the incoming player's aim: restoring it at a handoff does not answer the question for them.
     @discardableResult
     private func nominateTheColourTheCueIsOn() -> Bool {
         let theColourIsTheStrikersToChoose = isChoosingAColour
             || (isPlayingForAColour && game.state.pending == nil)
-        guard !theStrikerChoseTheColourByHand, theColourIsTheStrikersToChoose,
+        guard !isWatching, !theStrikerChoseTheColourByHand, theColourIsTheStrikersToChoose,
               !game.state.frameOver, mode != .simulating else { return false }
         guard case .ball(let id)? = predictedFirstContact()?.contact,
               let colour = BallID.colour(of: id), colour.isColour,

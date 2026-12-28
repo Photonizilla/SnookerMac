@@ -1548,6 +1548,25 @@ final class FrameDriverTests: XCTestCase {
         XCTAssertNil(d.cueOnTheTable)
     }
 
+    /// A camera heading restored at the handoff is not a stroke nomination: the incoming player still has
+    /// to aim deliberately to answer a colour question.
+    func testRestoringTheWatchersHeadingDoesNotChooseAColour() {
+        let d = strikerChoosingAColour()
+        d.aimAngle = -0.4
+        d.isWatching = true
+        d.keepPlaying()
+        XCTAssertTrue(d.isChoosingAColour)
+
+        d.aimAngle = 0
+        XCTAssertNil(d.nominatedColour)
+        XCTAssertTrue(d.isChoosingAColour, "the question survives restoring the spectator's heading")
+
+        d.isWatching = false
+        d.turnTheAim(by: 0.01)
+        XCTAssertEqual(d.nominatedColour, .yellow, "a deliberate aim still nominates the colour")
+        XCTAssertFalse(d.isChoosingAColour)
+    }
+
     /// The cue can be drawn back 400 mm, and stood right up to 90°.
     func testTheCueDrawsBackFourHundredMillimetresAndStandsUpToNinetyDegrees() {
         XCTAssertEqual(FrameDriver.maxCueDraw, 400)

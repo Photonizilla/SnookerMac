@@ -3919,8 +3919,9 @@ final class Table3D {
     private func updateCamera(with driver: FrameDriver, aiming: Bool, cueBallOnTable: Bool, dt: Double,
                               watching: Bool, lookYaw: Double) {
         // When the player has the cue ball in hand the camera drops back to a standing view of
-        // the D, so the whole of it is on screen to click into.
-        let placing = driver.mode == .placingCueBall || !cueBallOnTable
+        // the D, so the whole of it is on screen to click into. A watcher is not placing the ball:
+        // their own head and feet stay theirs even when the computer is doing so.
+        let placing = !watching && (driver.mode == .placingCueBall || !cueBallOnTable)
         let upright = preset == .sighting ? PlayerCamera.Preset.standing : preset
 
         // The player stands at the table and gets down over the ball to play, so the camera is moved
